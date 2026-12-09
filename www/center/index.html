@@ -485,7 +485,7 @@ let kusoTimer = null;
 const ANIM_TIME = 1000;
 
 // 入力ごとの絵のセット(長崎の食べもの / 寿司)
-import controllerMap from "./ui/controller-map.mjs";
+import controllerMap, {spongeSet} from "./ui/controller-map.mjs";
 
 // set: 絵のセット。省くと長崎の食べもの
 function startAnim(_index,mode,set){
@@ -654,22 +654,26 @@ sponge.setOnSponge(onSponge);
 onChangeSponge(sponge.getDevices());
 
 function onChangeSponge(sponges){
+  // どの台がどのセットになるかを出す(UID を controller-map.mjs に書くときの手がかり)
+  for(let cnt=0;cnt<sponges.length;cnt++){
+    console.log("sponge: "+sponges[cnt]+" -> "+spongeSet(sponges[cnt],sponges));
+  }
   if(sponges.length == 0){
     $spongeConnValue.innerHTML = "❌";
     $spongeConnValue.classList.remove("connected");
   }else{
-    $spongeConnValue.innerHTML = "⭕️";
+    $spongeConnValue.innerHTML = (sponges.length >= 2)? ("⭕️"+sponges.length) : "⭕️";
     $spongeConnValue.classList.add("connected");
   }
 }
 
-function onSponge(val){
+function onSponge(val,device){
 
   const base = (40>val)? val : -val;
   const score = base*(Math.floor(Math.random()*50));
   console.log("onSponge() val="+val+" score="+score);  
 
-  fire(score,0,controllerMap.sponge);
+  fire(score,0,spongeSet(device,sponge.getDevices()));
 }
 
 ///////////////////////////////////////////////////////////////////////
