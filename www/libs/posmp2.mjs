@@ -10,6 +10,19 @@ let instanceCount = 0;
 const MAX_NOTES = 3;
 const DEFAULT_SAMPLE_GAIN = 1.0;
 
+// umakamon2: 同じ AudioContext の posmp2 の音は、ここを通って destination へ出る。
+// 録画のときに、ここから音を分けて取る。
+const buses = new WeakMap();
+export function outputBus(ctx){
+  let bus = buses.get(ctx);
+  if(bus == undefined){
+    bus = ctx.createGain();
+    bus.connect(ctx.destination);
+    buses.set(ctx, bus);
+  }
+  return bus;
+}
+
 class posmp2 {
   constructor(context){
     this.audioctx = null;
@@ -28,7 +41,7 @@ class posmp2 {
         this.audioctx = new AudioContext();
       }
       this.masterVolume = this.audioctx.createGain();
-      this.masterVolume.connect(this.audioctx.destination);
+      this.masterVolume.connect(outputBus(this.audioctx));
       this.sampleVolume = this.audioctx.createGain();
       this.sampleVolume.connect(this.masterVolume);
       this.sampleVolume.gain.value = this.sampleGain;
@@ -58,7 +71,7 @@ class posmp2 {
   setContext(ctx){
     this.audioctx = ctx;
     this.masterVolume = this.audioctx.createGain();
-    this.masterVolume.connect(this.audioctx.destination);
+    this.masterVolume.connect(outputBus(this.audioctx));
     this.sampleVolume = this.audioctx.createGain();
     this.sampleVolume.connect(this.masterVolume);
     this.sampleVolume.gain.value = this.sampleGain;

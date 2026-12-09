@@ -31,6 +31,8 @@ npm start
 - `www/wav/sushi/` : 寿司セットの音（RG の音素材からコピーした 32 音。一覧は `sounds.json`）
 - `www/center/soundtest/` : 寿司セットの音の聞き比べページ
 - `www/center/ui/bgm.mjs` / `bgm-image.mjs` / `bgm-player.mjs` : BGM。ゲーム開始の瞬間のカメラの映像から 64x64 の画像を作り、カウントダウンの間に曲を作るサーバー（rg-lite。既定 `http://localhost:3190`、`?rglite=<URL>` で変更）から曲データを受け取って、プレイ開始から 30 秒鳴らす。rg-lite が動いていないときは BGM 無しで進む。`?bgm` で開くと、もとにした画像を画面に出す
+- `www/center/ui/recorder.mjs` / `movie.mjs` : プレイの録画。カウントダウンの頭からランキングの表示 3 秒までを、canvas の絵とゲームの音（BGM を含む）で mp4 に録り、サーバーへ送る。ランキングと一緒に、再生ページの QR コードを出す
+- `www/movie/` : プレイ動画の再生・保存のページ（`/movie/?id=<ID>`。認証なし。ID は推測できない乱数）
 - `www/dependencies/rg/` : RG（TripArts Music）の player 一式のコピー。BGM を鳴らすのに使う
 - `www/pusher/wav/colab` : RG の player が読む場所。`www/wav/colab` へのシンボリックリンク
 - `www/dependencies/` : 外部からコピーしたファイル
@@ -51,3 +53,19 @@ MIT
 - 効果音(笛の音)→[Springin](https://www.springin.org/sound-stock)
 - 効果音(声)→[Web版 VoiceVox](https://www.voicevox.su-shiki.com)
 - 効果音(上記以外)→[TripArts Music](https://mz4u.net)
+
+## プレイ動画
+
+center が録った動画は、サーバーの `movies/`（git の管理外）に `<ID>.mp4` で保存します。
+
+`.env` で変えられる設定:
+
+| 名前 | 既定 | 内容 |
+|---|---|---|
+| `PUBLIC_URL` | （center を開いている URL の先頭） | QR コードに入れる URL の先頭。来場者のスマホから届く URL（例: `https://example.com`）にする |
+| `MOVIE_DIR` | `./movies` | 動画の保存先 |
+| `MOVIE_KEEP_HOURS` | `24` | これより古い動画は自動で消す（10 分ごとに確認） |
+| `PORT` | `3180` | サーバーのポート |
+
+- 動画の受け取り（`PUT /center/api/movie/<ID>`）は BASIC 認証の内側、再生ページと動画の配信（`/movie/`、`/movie/file/<ID>`）は認証なしです。
+- 録画できない環境（`MediaRecorder` が mp4 にも webm にも対応していない）では、録画も QR コードも出ません。

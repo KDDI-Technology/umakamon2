@@ -132,6 +132,8 @@ class animation{
 
   // ゲームの表示(game.mjs から使う)
   showCountDown(text){ this._post({type: "countdown", text: text}); }
+  // 曲のもとにした 64x64 の画像(RGBA)を、カウントダウンの頭に出す
+  showTitle(rgba){ this._post({type: "title", rgba: rgba}); }
   hideCountDown(){ this._post({type: "countdownEnd"}); }
   showPlaying(sec){ this._post({type: "playStart", sec: sec}); }
   setPlayTime(sec){ this._post({type: "playTime", sec: sec}); }

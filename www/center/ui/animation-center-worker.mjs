@@ -23,6 +23,7 @@ const FONT_URL = "/libs/font.spicy-sweet.com/KTEGAKI.ttf";
 
 // 食べものの絵。セット(nagasaki / sushi)ごとに「当たり」(faces)と「はずれ」(misses)を持つ。
 // どの入力がどのセットを出すかは controller-map.mjs で決める。
+const TITLE_SIZE = 0.24;  // タイトル画像の一辺(画面の短い辺に対する割合)
 const FACE_PX = 200;   // 出し始めの幅(画像の大きさが違っても同じ大きさで出す。もとの 400px × 0.5)
 const SETS = {
   nagasaki: {
@@ -136,6 +137,9 @@ let userTick = 0;
 
 // ゲームの表示
 let countdownContainer = null;
+let titleContainer = null;   // 曲のもとにした画像(動画の頭に出す)
+let titleSpr = null;
+let titleArmed = false;
 let countdownText = null;
 let countdownPopMs = 0;
 let playingContainer = null;
@@ -572,10 +576,47 @@ function initCountDown(){
   countdownContainer.position.set(W / 2, H / 2);
   countdownContainer.visible = false;
   app.stage.addChild(countdownContainer);
+
+  titleContainer = new Container();
+  titleContainer.visible = false;
+  app.stage.addChild(titleContainer);
+}
+
+// 曲のもとにした 64x64 の画像を、「チャレンジ開始！」の上に出す(動画の頭の絵になる)。
+// 次に文字が替わるとき(3)に消える。
+function showTitle(rgba){
+  hideTitle();
+  let size = 64;
+  let cv = new OffscreenCanvas(size, size);
+  cv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(rgba), size, size), 0, 0);
+  let tex = Texture.from(cv);
+  tex.source.scaleMode = "nearest";
+  let px = Math.round(Math.min(W, H) * TITLE_SIZE);
+  let frame = new Graphics();
+  frame.roundRect(-(px / 2) - 8, -(px / 2) - 8, px + 16, px + 16, 12).fill(0xFFFFFF);
+  titleSpr = new Sprite(tex);
+  titleSpr.anchor.set(0.5);
+  titleSpr.width = px;
+  titleSpr.height = px;
+  titleContainer.addChild(frame);
+  titleContainer.addChild(titleSpr);
+  titleContainer.position.set(W / 2, Math.max((px / 2) + 24, (H / 2) - (px / 2) - 120));
+  titleContainer.visible = true;
+  titleArmed = true;
+}
+
+function hideTitle(){
+  titleArmed = false;
+  if(titleContainer == null) return;
+  titleContainer.visible = false;
+  let old = titleContainer.removeChildren();
+  for(let c of old) c.destroy((c === titleSpr)? {texture: true, textureSource: true} : undefined);
+  titleSpr = null;
 }
 
 // 文字を替えるたびに、大きいところから縮んで落ち着く
 function showCountDown(text){
+  if(titleArmed) hideTitle();
   countdownText.text = String(text);
   countdownPopMs = COUNTDOWN_POP_MS;
   countdownText.scale.set(1 + ((countdownPopMs / STEP_MS) * 0.1));
@@ -583,6 +624,7 @@ function showCountDown(text){
 }
 
 function hideCountDown(){
+  hideTitle();
   countdownContainer.visible = false;
   countdownPopMs = 0;
 }
@@ -895,6 +937,7 @@ function handle(data){
   case "addUser": addUser(data.user); break;
   case "countdown": showCountDown(data.text); break;
   case "countdownEnd": hideCountDown(); break;
+  case "title": showTitle(data.rgba); break;
   case "playStart": showPlaying(data.sec); break;
   case "playTime": setPlayTime(data.sec); break;
   case "score": setScore(data.score); break;

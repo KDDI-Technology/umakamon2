@@ -8,6 +8,8 @@
 // 缶への出力は、colabPlayer の設定(canMode)と缶(cans)をそのまま使う。
 // 音が 1 つも読めなかったときは length が 0 になる(呼ぶ側は、いまの音に切り替える)。
 
+import { outputBus } from "/libs/posmp2.mjs";
+
 const LIST_URL = "/wav/sushi/sounds.json";
 const LEVEL = 0.7;     // 全体の音量。sounds.json の gain(音ごとにそろえる倍率)に掛ける
 const CAN_NUM = 8;     // 缶の数
@@ -19,7 +21,7 @@ class sushiPlayer{
     this.colab = colab;
     this.sounds = [];    // {buffer, gain}
     this.gain = 1;
-    this.output = null;  // 出力先。null なら context.destination
+    this.output = null;  // 出力先。null なら posmp2 と同じ出口(outputBus)
   }
   get length(){
     return this.sounds.length;
@@ -80,7 +82,7 @@ class sushiPlayer{
     let gain = this.context.createGain();
     gain.gain.value = this.gain * LEVEL * sound.gain * ((velocity == undefined)? 1 : velocity);
     src.connect(gain);
-    gain.connect((this.output != null)? this.output : this.context.destination);
+    gain.connect((this.output != null)? this.output : outputBus(this.context));
     src.start((at == null)? 0 : at);
     return true;
   }

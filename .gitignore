@@ -160,3 +160,4 @@ vite.config.ts.timestamp-*
 /www/libs/font.spicy-sweet.com/
 /www/dependencies/font.spicy-sweet.com/
 .env
+/movies/

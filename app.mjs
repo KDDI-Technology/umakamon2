@@ -16,7 +16,15 @@ import dotenv from "dotenv";
 const fsp = fs.promises;
 const dirname = path.dirname(new URL(import.meta.url).pathname);
 const LISTEN_IP = "127.0.0.1";
-const LISTEN_PORT = 3180;
+const LISTEN_PORT = Number(process.env.PORT) || 3180;
+
+// プレイ動画。center が録って送ってきたものを MOVIE_DIR に置き、/movie/ のページで見せる。
+const MOVIE_DIR = process.env.MOVIE_DIR || path.join(dirname, "movies");
+const MOVIE_KEEP_HOURS = Number(process.env.MOVIE_KEEP_HOURS) || 24;   // これより古い動画は消す
+const MOVIE_MAX_BYTES = "80mb";
+const MOVIE_ID = /^[0-9a-f]{24}$/;
+const MOVIE_EXTS = ["mp4", "webm"];
+const MOVIE_CLEAN_MS = 10 * 60 * 1000;
 
 let webServer;
 let io;
@@ -39,8 +47,51 @@ try {
   await runWebServer();
   runSocketServer();
   startAggregateInterval();
+  cleanMovies();
+  setInterval(cleanMovies, MOVIE_CLEAN_MS);
 } catch (err) {
   console.error(err);
+}
+
+// 動画を保存する。できたら true
+async function saveMovie(id, ext, body){
+  try{
+    await fsp.mkdir(MOVIE_DIR, {recursive: true});
+    let tmp = path.join(MOVIE_DIR, id+".tmp");
+    await fsp.writeFile(tmp, body);
+    await fsp.rename(tmp, path.join(MOVIE_DIR, id+"."+ext));
+    return true;
+  }catch(err){
+    console.error("saveMovie failed:", err.message);
+    return false;
+  }
+}
+
+// ID の動画のファイルの場所。無ければ null
+async function findMovie(id){
+  if(!MOVIE_ID.test(String(id))) return null;
+  for(let ext of MOVIE_EXTS){
+    let file = path.join(MOVIE_DIR, id+"."+ext);
+    let st = await fsp.stat(file).catch(()=>null);
+    if((st != null) && st.isFile()) return file;
+  }
+  return null;
+}
+
+// 古い動画を消す
+async function cleanMovies(){
+  let names = await fsp.readdir(MOVIE_DIR).catch(()=>null);
+  if(names == null) return;
+  let limit = Date.now() - (MOVIE_KEEP_HOURS * 60 * 60 * 1000);
+  for(let name of names){
+    if(!/^[0-9a-f]{24}\.(mp4|webm|tmp)$/.test(name)) continue;
+    let file = path.join(MOVIE_DIR, name);
+    let st = await fsp.stat(file).catch(()=>null);
+    if((st != null) && (st.mtimeMs < limit)){
+      await fsp.unlink(file).catch(()=>null);
+      log("movie : "+name+" removed (older than "+MOVIE_KEEP_HOURS+"h)");
+    }
+  }
 }
 
 function basicAuth(req, res, next){
@@ -59,6 +110,35 @@ async function runExpressApp() {
   app.use(express.urlencoded({ extended: true , limit: '10mb'}));
   app.use(express.json({ extended: true , limit: '10mb'}));
   app.use(cors());
+  // プレイ動画の受け取り(center から。BASIC 認証の内側)
+  app.get('/center/api/config',basicAuth,(req,res)=>{
+    res.json({publicUrl: process.env.PUBLIC_URL || ""});
+  });
+  app.put('/center/api/movie/:id',basicAuth,express.raw({type: ()=>true, limit: MOVIE_MAX_BYTES}),async (req,res)=>{
+    let id = req.params.id;
+    let type = String(req.headers["content-type"] || "");
+    let ext = (type.indexOf("webm") >= 0)? "webm" : "mp4";
+    if(!MOVIE_ID.test(id) || !Buffer.isBuffer(req.body) || (req.body.length == 0)){
+      res.status(400).json({ok:false});
+      return;
+    }
+    let ok = await saveMovie(id, ext, req.body);
+    log("movie : "+id+"."+ext+" "+req.body.length+" bytes "+(ok ? "saved" : "FAILED"));
+    res.status(ok ? 200 : 500).json({ok:ok});
+  });
+  // プレイ動画の配信(だれでも。ID を知っている人だけがたどり着ける)
+  app.get('/movie/file/:id',async (req,res)=>{
+    let file = await findMovie(req.params.id);
+    if(file == null){
+      res.status(404).end();
+      return;
+    }
+    if(req.query.dl != undefined){
+      res.download(file, "umakamon2-"+req.params.id.slice(0, 6)+path.extname(file));
+    }else{
+      res.sendFile(file);
+    }
+  });
   app.use('/center',basicAuth,express.static('./www/center'));
   app.use('/',express.static('./www'));
 }

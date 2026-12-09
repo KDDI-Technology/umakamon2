@@ -389,11 +389,40 @@ html,body {
 
 } /* @Media */
 
+#movieQr{
+  position: fixed;
+  left: 50%;
+  top: 2vh;
+  transform: translateX(-50%);
+  width: 20vh;
+  padding: 1vh 1vh 0.5vh 1vh;
+  background: white;
+  border-radius: 1.5vh;
+  box-shadow: 0 0.4vh 1.2vh rgba(0,0,0,0.4);
+  z-index: 20;
+  text-align: center;
+}
+#movieQr.hide{
+  display: none;
+}
+#movieQr .movieQrCode svg{
+  display: block;
+  width: 100%;
+  height: auto;
+}
+#movieQr .movieQrText{
+  font-size: 2.4vh;
+  font-weight: bold;
+  color: #333;
+  line-height: 1.4;
+}
 </style>
+<script src="/dependencies/qrcode-generator.js"></script>
 </head>
 <body>
 <div id="main">
   <div id="pixi_wrapper"></div>
+  <div id="movieQr" class="hide"><div class="movieQrCode"></div><div class="movieQrText">プレイどうが</div></div>
   <div class="talogo"></div>
   <div id="titleWrapper">
   </div>
@@ -535,7 +564,8 @@ function startKuso(_index,mode,set){
 // UI Efx
 import posmp from "/libs/posmp2.mjs";
 
-const sampler = new posmp();
+let ac = new AudioContext();   // ゲームの音は全部この AudioContext で鳴らす(録画でまとめて録るため)
+const sampler = new posmp(ac);
 await sampler.init("/wav/efx1.wav").catch((err)=>null);
 
 function playEfx(num){
@@ -543,7 +573,6 @@ function playEfx(num){
 }
 
 import smp from "./ui/colabPlayer-cans.mjs";
-let ac = new AudioContext();
 const smp2 = new smp(ac);
 await smp2.load();
 
@@ -854,6 +883,21 @@ bgm.setOnPrepared((info)=>{
 });
 
 ///////////////////////////////////////////////////////////////////////
+// 録画: カウントダウンの頭からランキングの最低表示時間の終わりまでを録り、サーバーへ送る。
+// ランキングと一緒に、再生ページの QR コードを出す
+import Movie from "./ui/movie.mjs";
+import { outputBus } from "/libs/posmp2.mjs";
+const movie = new Movie(anim.canvas, ac, document.querySelector("#movieQr"));
+const movieOk = await movie.init();
+console.log("movie: "+(movieOk ? ("ready "+movie.recorder.type) : "この環境では録画できない"));
+movie.addSource(outputBus(ac));
+bgm.setOnPlay((node)=>{ movie.addTemporary(node); });
+movie.setOnUploaded((info)=>{
+  console.log("movie: "+(info.ok ? "uploaded" : "NG upload failed")+" "+Math.round(info.bytes/1024)+"KB "+info.ms+"ms "+info.url);
+});
+if(new URLSearchParams(location.search).has("bgm")) window.movieDebug = movie; // 確認用
+
+///////////////////////////////////////////////////////////////////////
 // Loading Completed
 
 $loading.innerHTML = "ロードがおわりました！ <br>下のボタンを押してね！ ↓↓↓";
@@ -894,6 +938,11 @@ function gameStart(){
     game.start();
     // カウントダウンの間に、いまのカメラの映像から BGM を用意する(待たない)
     bgm.prepare();
+    // 曲のもとにした画像を出してから録り始める(動画の頭の絵になる)
+    if(bgm.info != null) anim.showTitle(bgm.info.rgba);
+    setTimeout(()=>{
+      if(game.getStatus() == 1) movie.begin();
+    }, 80);
   }
 }
 
@@ -937,6 +986,7 @@ function onGameStatusChange(e){
     break;
   case 0:
     bgm.stop();
+    movie.cancel();
     imgLoader.load();
     break;
   case 1:
@@ -948,6 +998,9 @@ function onGameStatusChange(e){
   case 4:
     if(!e.rankingDone){
       uirank.show();
+      movie.showQr();
+    }else{
+      movie.finish();   // 録画はここまで。サーバーへ送る(待たない)
     }
     break;
   default:

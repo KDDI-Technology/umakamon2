@@ -69,6 +69,10 @@ class bgm{
     if((my == this.seq)&&(this.onPrepared != null)) this.onPrepared(info);
     return song;
   }
+  // 鳴らし始めるときに、曲の音の出口のノードを知らせる(録画用)
+  setOnPlay(func){
+    this.player.onPlay = func;
+  }
   // 用意した曲を鳴らし始める。鳴らせたら true(用意が間に合っていなければ false)
   play(){
     return this.player.play();

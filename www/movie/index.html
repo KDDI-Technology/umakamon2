@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>ながさき うまかもん2 プレイどうが</title>
+<!--
+  movie/index.html
+  umakamon2 : the page to watch and download the movie of a play
+  (C)2026 by KDDI Technology
+  Programmed by Claude Code
+-->
+<style>
+html,body{
+  margin: 0;
+  padding: 0;
+  background: #fff7e0;
+  color: #333;
+  font-family: "Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif;
+}
+#main{
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 16px;
+  text-align: center;
+}
+h1{
+  font-size: 22px;
+  margin: 8px 0 16px 0;
+  color: #d4380d;
+}
+#video{
+  display: block;
+  width: 100%;
+  background: black;
+  border-radius: 12px;
+}
+#msg{
+  font-size: 18px;
+  line-height: 1.7;
+  margin: 32px 0;
+}
+#download{
+  display: inline-block;
+  margin: 20px 0 8px 0;
+  padding: 14px 28px;
+  font-size: 18px;
+  font-weight: bold;
+  color: white;
+  background: #d4380d;
+  border-radius: 999px;
+  text-decoration: none;
+}
+#note{
+  font-size: 13px;
+  color: #666;
+  line-height: 1.6;
+}
+#credit{
+  margin-top: 32px;
+  font-size: 12px;
+  color: #888;
+}
+.hide{
+  display: none !important;
+}
+</style>
+</head>
+<body>
+<div id="main">
+  <h1>ながさき うまかもん2</h1>
+  <div id="msg">どうがを じゅんびしています…</div>
+  <video id="video" class="hide" controls playsinline preload="metadata"></video>
+  <a id="download" class="hide">どうがを ほぞんする</a>
+  <div id="note" class="hide">どうがは しばらくすると きえます。のこしたいときは ほぞんしてください。</div>
+  <div id="credit">KDDI Technology</div>
+</div>
+<script type="module">
+const WAIT_MS = 1500;       // 動画が届くのを待つ間隔
+const WAIT_MAX = 60;        // 待つ回数(約90秒)
+
+const $msg = document.querySelector("#msg");
+const $video = document.querySelector("#video");
+const $download = document.querySelector("#download");
+const $note = document.querySelector("#note");
+
+const id = new URLSearchParams(location.search).get("id");
+
+// 動画があるか。あれば true、無ければ false、分からなければ null
+async function exists(url){
+  try{
+    let res = await fetch(url, {method: "HEAD", cache: "no-store"});
+    if(res.ok) return true;
+    return (res.status == 404)? false : null;
+  }catch(e){
+    return null;
+  }
+}
+
+async function main(){
+  if((id == null) || !/^[0-9a-f]{24}$/.test(id)){
+    $msg.textContent = "どうがが みつかりません。";
+    return;
+  }
+  let url = "/movie/file/" + id;
+  // QR コードは動画を送り終える前に出るので、届くまで待つ
+  for(let cnt = 0; cnt < WAIT_MAX; cnt++){
+    if((await exists(url)) === true){
+      $video.src = url;
+      $download.href = url + "?dl";
+      $msg.classList.add("hide");
+      $video.classList.remove("hide");
+      $download.classList.remove("hide");
+      $note.classList.remove("hide");
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, WAIT_MS));
+  }
+  $msg.textContent = "どうがが みつかりません。じかんが たって きえたか、ほぞんに しっぱい しました。";
+}
+main();
+</script>
+</body>
+</html>

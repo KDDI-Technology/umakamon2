@@ -29,6 +29,7 @@ class bgmPlayer{
     this.loaded = false;
     this.playing = false;
     this.endTimer = null;
+    this.onPlay = null;    // (node) => {}  鳴らし始めるとき。node = この曲の音の出口(録画用)
     this.token = 0;        // load() の通し番号(途中で stop() されたら捨てるため)
     this.busy = false;     // load() が player を触っている最中
   }
@@ -129,6 +130,7 @@ class bgmPlayer{
       return false;
     }
     this.playing = true;
+    if((this.onPlay != null)&&(p.masterTrack != null)&&(p.masterTrack.analyserNode != null)) this.onPlay(p.masterTrack.analyserNode);
     return true;
   }
   // 止める(鳴らす前でも、読み込みの途中でもよい)。次の曲のために player を作り直す
