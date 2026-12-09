@@ -1,7 +1,7 @@
 {
-  "name": "umakamon-app",
-  "version": "0.0.1",
-  "description": "umakamon-app",
+  "name": "umakamon2",
+  "version": "0.1.0",
+  "description": "ながさき うまかもん2",
   "type": "module",
   "main": "app.mjs",
   "scripts": {

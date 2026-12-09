@@ -1,2 +1,44 @@
 # umakamon2
-ながさき　うまかもん2 開発用
+
+「ながさき　うまかもん2」の開発用リポジトリです。
+
+[ながさき　うまかもん](https://github.com/KDDI-Technology/umakamon-app) をベースにしています。
+
+## 起動
+
+```
+npm install
+npm start
+```
+
+`localhost:3180` で起動します。`.env` に `BASIC_USER` と `BASIC_PASS` を設定してください（`/center` の basic 認証に使います）。
+フォントの配置など、そのほかの手順は [操作説明](./doc) を参照ください。
+
+- `localhost:3180/center` : 展示用のフィジカル Web アプリ
+- `localhost:3180/app` : スマホ向けのゲストアプリ
+
+## 構成（center の描画）
+
+描画は Web Worker 上の OffscreenCanvas（Pixi.js v8）で行います。
+
+- `www/center/ui/animation-center.mjs` : メインスレッド側のプロキシ（canvas を作って Worker へ渡す）
+- `www/center/ui/animation-center-worker.mjs` : Worker 側の描画
+- `www/center/ui/game.mjs` : ゲームの進行（状態・得点・時間・声）。メインスレッド
+- `www/center/ui/chicken.mjs` : チキンコントローラー（Web MIDI）。メインスレッド
+- `www/dependencies/` : 外部からコピーしたファイル
+
+`localhost:3180/center/?fps` で開くと、Worker の描画フレームレートをコンソールに出します。
+
+## ライセンス
+
+MIT
+
+リソースの一部は下記サイト提供のものを利用しています。
+ご利用の際は配布元のライセンスをご確認ください。
+
+### 利用させていただいたリソース提供サイト（敬称略）
+- 食材のイラスト→[かわいいフリー素材集 いらすとや](https://www.irasutoya.com)
+- 背景画像→[長崎県観光連盟](https://www.nagasaki-tabinet.com)
+- 効果音(笛の音)→[Springin](https://www.springin.org/sound-stock)
+- 効果音(声)→[Web版 VoiceVox](https://www.voicevox.su-shiki.com)
+- 効果音(上記以外)→[TripArts Music](https://mz4u.net)

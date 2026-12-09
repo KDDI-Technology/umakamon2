@@ -1,6 +1,6 @@
 // bgimageloader.mjs
 // umakamon app bg imageloader
-// (C)2025 by KDDI Technology
+// (C)2025-2026 by KDDI Technology
 // Programmed by H.Kodama (D.F.Mac.@TripArts Music)
 
 const imageUrls = [
@@ -27,28 +27,21 @@ const imageUrls = [
 ];
 
 class bgImageLoader{
-  constructor(dom){
-    this.dom = dom;
+  // anim: animation-center.mjs。背景は canvas の中に描く(録画に入るように)
+  constructor(anim){
+    this.anim = anim;
     this.status = "unload";
-    this.image = null;
     this.src = null;
   }
-  load(index){
-    return new Promise((resolve)=>{
-      this.status = "loading";
-      this.image = new Image();
-      if(index == undefined){
-        index = Math.floor(Math.random()*imageUrls.length);
-      }
-      console.log("bgImageLoader.load() index="+index);
-      this.src = imageUrls[index];
-      this.image.onload = (e) => {
-        this.dom.style.backgroundImage = "url("+this.src+")";
-        this.status = "loaded";
-        resolve();
-      };
-      this.image.src = this.src;
-    });
+  async load(index){
+    this.status = "loading";
+    if(index == undefined){
+      index = Math.floor(Math.random()*imageUrls.length);
+    }
+    console.log("bgImageLoader.load() index="+index);
+    this.src = imageUrls[index];
+    const ok = await this.anim.setBg(this.src);
+    this.status = ok ? "loaded" : "unload";
   }
 }
 

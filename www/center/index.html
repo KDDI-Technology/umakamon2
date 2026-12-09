@@ -1,8 +1,8 @@
 <!doctype html>
 <!--
 index.html
-umakamon-app
-(c)2025 by KDDI Technology
+umakamon2 (ながさき うまかもん2) center app
+(c)2026 by KDDI Technology
 -->
 <html lang="ja">
 <head>
@@ -571,10 +571,33 @@ await requestWakeLock();
 ///////////////////////////////////////////////////////////////////////
 // animation
 
+// 描画は Web Worker(OffscreenCanvas)で行う。anim はそのプロキシ、game はゲームの進行(メインスレッド)
 import animation from "./ui/animation-center.mjs";
+import Game from "./ui/game.mjs";
+import Chicken from "./ui/chicken.mjs";
 
-const anim = new animation(ac);
-await anim.init($pixi_wrapper);
+const anim = new animation();
+if((await anim.init($pixi_wrapper)) == null){
+  $loading.innerHTML = "このブラウザでは表示できません (OffscreenCanvas)";
+  throw new Error("animation init failed");
+}
+if(param.indexOf("fps") >= 0){
+  anim.setOnFPS((fps)=>{ console.log("fps="+fps); });
+}
+
+const game = new Game(anim,ac);
+await game.init();
+
+// チキン
+const chicken = new Chicken();
+await chicken.init();
+chicken.setOnChicken(()=>{
+  anim.startChicken();
+  const score = Math.floor(500+Math.random()*3000);
+  if(game.getStatus() == 2){
+    game.addScore(score,"center");
+  }
+});
 
 window.addEventListener('resize', ()=>{
   const width = $main.getBoundingClientRect().width;
@@ -588,7 +611,7 @@ const observer = new MutationObserver(() => {
   anim.resize(width, height);
 });
 observer.observe($main, {
-  attriblutes: true,
+  attributes: true,
   attributeFilter: ["style"]
 });
 
@@ -667,7 +690,7 @@ function onBtnButton(num,val,device){
   if(num == 110){
     let index = Math.floor(Math.random() * 16);
     startAnim((index%8)+1);
-    if(anim.game.getStatus() == 2){ // playing
+    if(game.getStatus() == 2){ // playing
       let multi =0;
       switch(index){
       case 0:  multi =  5; break;
@@ -688,9 +711,9 @@ function onBtnButton(num,val,device){
       case 15: multi = 200; break;
       }
       const score = Math.floor(multi * Math.random() * 2);
-      anim.game.addScore(score,"center");
+      game.addScore(score,"center");
     }
-    if(anim.game.getStatus() == 0){
+    if(game.getStatus() == 0){
       smp2.play(null,index,1);  
     }else{
       smp2.playSoundOnly(null,index,1);  
@@ -720,12 +743,12 @@ socket.on("disconnect", () => {
 
 socket.on("push", (data)=>{
   console.log("push received!");
-  anim.users.addUser(data);
-  if(anim.game.getStatus() == 2){
-    anim.game.addScore(data.score,"guest");
+  anim.addUser(data);
+  if(game.getStatus() == 2){
+    game.addScore(data.score,"guest");
   }
   let sindex = Math.floor(Math.random() * 16);
-  if(anim.game.getStatus() == 0){
+  if(game.getStatus() == 0){
     smp2.play(null,sindex,1);  
   }else{
     smp2.playSoundOnly(null,sindex,1);  
@@ -746,7 +769,7 @@ await uirank.init();
 ///////////////////////////////////////////////////////////////////////
 // bg image loader
 import bgimage from "./ui/bgimageloader.mjs";
-const imgLoader = new bgimage($pixi_wrapper);
+const imgLoader = new bgimage(anim);
 await imgLoader.load();
 
 ///////////////////////////////////////////////////////////////////////
@@ -779,9 +802,9 @@ joypad.on("button_press",(e)=>{
   }
   if(index != null){
     startAnim(index);
-    if(anim.game.getStatus() == 2){
+    if(game.getStatus() == 2){
       const score = Math.floor(Math.random()*40);
-      anim.game.addScore(score,"center");
+      game.addScore(score,"center");
     }
   }
 
@@ -789,8 +812,8 @@ joypad.on("button_press",(e)=>{
 
 ///////////////////////////////////////////////////////////////////////
 // for game socket 
-anim.game.setSocket(socket);
-anim.game.setOnGameStatusChange(onGameStatusChange);
+game.setSocket(socket);
+game.setOnGameStatusChange(onGameStatusChange);
 
 ///////////////////////////////////////////////////////////////////////
 // Loading Completed
@@ -829,8 +852,8 @@ function toggleCanMode(){
 }
 
 function gameStart(){
-  if(anim.game.getStatus() == 0){
-    anim.game.start();
+  if(game.getStatus() == 0){
+    game.start();
   }
 }
 
@@ -851,13 +874,13 @@ function fire(score,index){
     }
     startKuso(index);
   }
-  if(anim.game.getStatus() == 2){
-    anim.game.addScore(score,"center");
+  if(game.getStatus() == 2){
+    game.addScore(score,"center");
   }
 }
 
 async function resetGame(){
-  anim.game.endSession();
+  game.endSession();
   await imgLoader.load();
 }
 

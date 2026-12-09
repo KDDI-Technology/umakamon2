@@ -1,0 +1,753 @@
+// animation-center-worker.mjs
+// umakamon2 center app : drawing on a Web Worker (OffscreenCanvas + Pixi.js v8)
+// (C)2026 by KDDI Technology
+// Programmed by Claude Code
+//
+// メインスレッドの animation-center.mjs から postMessage で指示を受けて描く。
+// ここには状態(ゲームの進行・得点・音)を持たない。持つのは「いま何を描いているか」だけ。
+//
+// 動きの量は「60fps の1コマ(STEP_MS)」あたりで書いてある(もとは 60fps で毎コマ進めていた)。
+// 実際は経過時間で進めるので、フレームレートが変わっても速さは同じ。
+
+import {
+  Application, Container, Graphics, Sprite, Text, Texture
+} from "/dependencies/pixi-v8-webworker.min.mjs";
+
+const DEB = false;
+
+const STEP_MS = 1000 / 60;
+const MAX_FPS = 60;
+
+const FONT_FAMILY = "KTEGAKI";
+const FONT_URL = "/libs/font.spicy-sweet.com/KTEGAKI.ttf";
+
+const FACES = [
+  "/img/nagasaki/1.png",
+  "/img/nagasaki/2.png",
+  "/img/nagasaki/3.png",
+  "/img/nagasaki/4.png",
+  "/img/nagasaki/5.png",
+  "/img/nagasaki/6.png",
+  "/img/nagasaki/7.png",
+  "/img/nagasaki/8.png",
+  "/img/nagasaki/9.png"
+];
+
+const KUSOS = [
+  "/img/kuso/kuso1.png",
+  "/img/kuso/kuso2.png",
+  "/img/kuso/kuso3.png"
+];
+
+const CHICKEN_IMAGE = "/img/chicken.png";
+
+const BG_LINES = 48;
+const BG_REDRAW_MS = 120 * STEP_MS;      // 集中線を描き直すまで
+const BG_ROTATION_SPEED = 0.05;
+const LINE_COLORS = [
+  0xFF0080,
+  0xFFBA00,
+  0x1CDB1C,
+  0xFF3A00,
+  0x4768E6,
+  0x00B3FF,
+  0xAE0BBF
+];
+
+const CHICKEN_MS = 3000;                 // チキンを出している時間
+const COUNTDOWN_POP_MS = 20 * STEP_MS;   // カウントダウンの文字が縮んで落ち着くまで
+const ADDSCORE_MS = 24 * STEP_MS;        // 加点の文字を出している時間
+const USER_CYCLE = 16;                   // ゲストの顔・得点が脈打つ周期(コマ)
+
+let app = null;
+let W = 0;
+let H = 0;
+let resizeTimer = null;
+
+// FPS
+let fpsCnt = 0;
+let fpsPrev = 0;
+
+// 背景画像
+let bgContainer = null;
+let bgSprite = null;
+let bgTex = null;
+let bgBmp = null;
+let bgSeq = -1;
+
+// 集中線
+let grpContainer = null;
+let linesOn = false;
+let linesMs = 0;
+let rotateCnt = 0;
+
+// 顔・うんち
+let faceContainer = null;
+let faceSpr = [];
+let faceTex = [];
+let nowFaceIdx = null;
+let kusoContainer = null;
+let kusoSpr = [];
+let nowKusoIdx = null;
+
+// チキン
+let chickenSpr = null;
+let chickenMs = 0;
+
+// ゲスト
+let usersContainer = null;
+let users = [];
+let userTick = 0;
+
+// ゲームの表示
+let countdownContainer = null;
+let countdownText = null;
+let countdownPopMs = 0;
+let playingContainer = null;
+let scoreText = null;
+let ptimeText = null;
+let addScoreText = null;
+let addScoreMs = 0;
+let scoreValue = 0;
+let scoreDirty = false;
+let resultContainer = null;
+let resScoreText = null;
+let resRankText = null;
+let resRNumText = null;
+
+///////////////////////////////////////////////////////////////////////
+// 読み込み
+
+// 失敗したら null(例外は投げない)
+async function loadBitmap(url){
+  try{
+    let resp = await fetch(url);
+    if(!resp.ok) return null;
+    let blob = await resp.blob();
+    return await createImageBitmap(blob);
+  }catch(e){
+    console.error("animation-center-worker: image load failed: " + url + " " + e);
+    return null;
+  }
+}
+
+async function loadTexture(url){
+  let bmp = await loadBitmap(url);
+  if(bmp == null) return Texture.EMPTY;
+  return Texture.from(bmp);
+}
+
+// Worker の中では CSS の @font-face が効かないので、FontFace で読み込む。失敗しても先へ進む(標準のフォントになる)
+async function loadFont(){
+  try{
+    if((typeof FontFace == "undefined") || (self.fonts == undefined)) return;
+    let face = new FontFace(FONT_FAMILY, "url(" + FONT_URL + ")");
+    await face.load();
+    self.fonts.add(face);
+  }catch(e){
+    console.error("animation-center-worker: font load failed: " + e);
+  }
+}
+
+function makeText(str, size, fill, strokeWidth){
+  return new Text({
+    text: str,
+    style: {
+      fontFamily: FONT_FAMILY,
+      fontSize: size,
+      fill: fill,
+      stroke: {color: 0xffffff, width: strokeWidth, join: "round"}
+    }
+  });
+}
+
+///////////////////////////////////////////////////////////////////////
+// Init
+
+async function init(data){
+  W = data.width;
+  H = data.height;
+
+  await loadFont();
+
+  app = new Application();
+  await app.init({
+    canvas: data.canvas,
+    width: W,
+    height: H,
+    backgroundAlpha: 0,
+    antialias: true,
+    resolution: data.renderScale || 1,
+    preference: "webgl"
+  });
+
+  // 重ねる順(下から): 背景画像 / 集中線 / 顔 / うんち / チキン / ゲスト / ゲームの表示
+  initBg();
+  initBgLines();
+  await initFaces();
+  await initKusos();
+  await initChicken();
+  initUsers();
+  initCountDown();
+  initPlaying();
+  initResult();
+
+  fpsPrev = performance.now();
+  app.ticker.maxFPS = MAX_FPS;
+  app.ticker.add((ticker) => {
+    let now = performance.now();
+    fpsCnt ++;
+    if((fpsPrev + 1000) < now){
+      fpsPrev += 1000;
+      if((fpsPrev + 1000) < now) fpsPrev = now;   // 止まっていた後に溜まったぶんは捨てる
+      self.postMessage({type: "fps", value: fpsCnt});
+      fpsCnt = 0;
+    }
+    // 止まっていた後(タブの復帰など)に一度に進めすぎない
+    let ms = Math.min(Math.max(ticker.elapsedMS, 0), 200);
+    let k = ms / STEP_MS;
+    updateBgLines(ms, k);
+    updateFaces(k);
+    updateKusos(k);
+    updateChicken(ms, k);
+    updateUsers(k);
+    updateCountDown(ms);
+    updatePlaying(ms, k);
+  });
+
+  self.postMessage({type: "ready"});
+}
+
+///////////////////////////////////////////////////////////////////////
+// 背景画像(もとは #pixi_wrapper の CSS background。録画に入るように canvas の中で描く)
+
+function initBg(){
+  bgContainer = new Container();
+  app.stage.addChild(bgContainer);
+}
+
+// CSS の background-size: cover / background-position: center と同じ置き方
+function layoutBg(){
+  if((bgSprite == null) || (bgTex == null)) return;
+  let s = Math.max(W / bgTex.width, H / bgTex.height);
+  bgSprite.scale.set(s);
+  bgSprite.position.set(W / 2, H / 2);
+}
+
+// 取得は非同期なので、通し番号で新しい要求だけを採用する
+async function setBg(url, seq){
+  if(seq < bgSeq) return;
+  bgSeq = seq;
+  let bmp = await loadBitmap(url);
+  if(bmp == null){
+    self.postMessage({type: "bgApplied", url: url, seq: seq, ok: false});
+    return;
+  }
+  if(seq < bgSeq){
+    bmp.close();
+    return;
+  }
+  let oldSpr = bgSprite;
+  let oldTex = bgTex;
+  let oldBmp = bgBmp;
+  bgBmp = bmp;
+  bgTex = Texture.from(bmp);
+  bgSprite = new Sprite(bgTex);
+  bgSprite.anchor.set(0.5);
+  layoutBg();
+  bgContainer.addChild(bgSprite);
+  if(oldSpr != null){
+    bgContainer.removeChild(oldSpr);
+    oldSpr.destroy();
+  }
+  if(oldTex != null) oldTex.destroy(true);
+  // pixi v8 は ImageBitmap を閉じないので、テクスチャを破棄したここで閉じる
+  if(oldBmp != null){
+    try{ oldBmp.close(); }catch(e){}
+  }
+  self.postMessage({type: "bgApplied", url: url, seq: seq, ok: true});
+}
+
+///////////////////////////////////////////////////////////////////////
+// 集中線
+
+function initBgLines(){
+  let c = new Container();
+  app.stage.addChild(c);
+  grpContainer = new Container();
+  c.addChild(grpContainer);
+  layoutBgLines();
+}
+
+function layoutBgLines(){
+  grpContainer.position.set(W / 2, H / 2);
+  grpContainer.pivot.set(W / 2, H / 2);
+}
+
+function clearBgLines(){
+  let old = grpContainer.removeChildren();
+  for(let cnt=0;cnt<old.length;cnt++){
+    old[cnt].destroy();
+  }
+}
+
+function drawBgLine(){
+  rotateCnt += 1;
+  let size = Math.max(W, H) * 1.5;
+  let color = LINE_COLORS[Math.floor(Math.random() * LINE_COLORS.length)];
+  let line = new Graphics();
+  line.poly([0, 0, size, -150, size, 150]).fill(color);
+  line.position.set(W / 2, H / 2);
+  line.rotation = rotateCnt;
+  grpContainer.addChild(line);
+}
+
+function startBgLines(){
+  linesOn = true;
+  linesMs = 0;
+  clearBgLines();
+  for(let cnt=0;cnt<BG_LINES;cnt++){
+    drawBgLine();
+  }
+}
+
+function stopBgLines(){
+  clearBgLines();
+  linesOn = false;
+  linesMs = 0;
+}
+
+function updateBgLines(ms, k){
+  if(!linesOn) return;
+  linesMs += ms;
+  if(linesMs > BG_REDRAW_MS){
+    startBgLines();
+  }else{
+    grpContainer.rotation += BG_ROTATION_SPEED * k;
+  }
+}
+
+///////////////////////////////////////////////////////////////////////
+// 顔 / うんち(画面の中央で回りながら大きくなる)
+
+async function makeSprites(urls, texOut){
+  let sprs = [];
+  let texs = await Promise.all(urls.map((u) => loadTexture(u)));
+  for(let cnt=0;cnt<texs.length;cnt++){
+    if(texOut != null) texOut.push(texs[cnt]);
+    let spr = new Sprite(texs[cnt]);
+    spr.anchor.set(0.5);
+    spr.scale.set(0.5);
+    spr.speed = 0;
+    sprs.push(spr);
+  }
+  return sprs;
+}
+
+async function initFaces(){
+  faceContainer = new Container();
+  faceContainer.position.set(W / 2, H / 2);
+  app.stage.addChild(faceContainer);
+  faceTex = [];
+  faceSpr = await makeSprites(FACES, faceTex);
+}
+
+function resetSpin(spr){
+  spr.rotation = 0;
+  spr.scale.set(0.5);
+}
+
+function addFace(index){
+  if((index == undefined) || (index < 0) || (index >= faceSpr.length)) return;
+  removeFace();
+  nowFaceIdx = index;
+  faceSpr[index].speed = Math.random() * 0.2;
+  faceContainer.addChild(faceSpr[index]);
+}
+
+function removeFace(){
+  if(nowFaceIdx == null) return;
+  resetSpin(faceSpr[nowFaceIdx]);
+  faceContainer.removeChildren();
+  nowFaceIdx = null;
+}
+
+function updateFaces(k){
+  if(nowFaceIdx == null) return;
+  let spr = faceSpr[nowFaceIdx];
+  spr.rotation += spr.speed * k;
+  spr.scale.set(spr.scale.x + (0.05 * k));
+}
+
+async function initKusos(){
+  kusoContainer = new Container();
+  kusoContainer.position.set(W / 2, H / 2);
+  app.stage.addChild(kusoContainer);
+  kusoSpr = await makeSprites(KUSOS, null);
+}
+
+function addKuso(index){
+  if((index == undefined) || (kusoSpr.length == 0)) return;
+  removeKuso();
+  index = ((index % kusoSpr.length) + kusoSpr.length) % kusoSpr.length;   // 負の数でも 0〜 に収める
+  nowKusoIdx = index;
+  kusoSpr[index].speed = Math.random() * 0.2;
+  kusoContainer.addChild(kusoSpr[index]);
+}
+
+function removeKuso(){
+  if(nowKusoIdx == null) return;
+  resetSpin(kusoSpr[nowKusoIdx]);
+  kusoContainer.removeChildren();
+  nowKusoIdx = null;
+}
+
+function updateKusos(k){
+  if(nowKusoIdx == null) return;
+  let spr = kusoSpr[nowKusoIdx];
+  spr.rotation += spr.speed * k;
+  spr.scale.set(spr.scale.x + (0.05 * k));
+}
+
+///////////////////////////////////////////////////////////////////////
+// チキン
+
+async function initChicken(){
+  let c = new Container();
+  app.stage.addChild(c);
+  chickenSpr = new Sprite(await loadTexture(CHICKEN_IMAGE));
+  chickenSpr.anchor.set(0.5, 0.1);
+  chickenSpr.scale.set(0.1);
+  chickenSpr.visible = false;
+  layoutChicken();
+  c.addChild(chickenSpr);
+}
+
+function layoutChicken(){
+  chickenSpr.position.set(W / 2, (H / 2) - 6);
+}
+
+function startChicken(){
+  chickenMs = CHICKEN_MS;
+  chickenSpr.visible = true;
+}
+
+function stopChicken(){
+  chickenMs = 0;
+  chickenSpr.scale.set(0.1);
+  chickenSpr.rotation = 0;
+  chickenSpr.visible = false;
+}
+
+function updateChicken(ms, k){
+  if(chickenMs <= 0) return;
+  chickenSpr.rotation += 0.2 * k;
+  chickenSpr.scale.set(chickenSpr.scale.x + (0.03 * k));
+  chickenMs -= ms;
+  if(chickenMs <= 0) stopChicken();
+}
+
+///////////////////////////////////////////////////////////////////////
+// ゲスト(スマホから押した人の名前・顔・得点が左から右へ流れる)
+
+function initUsers(){
+  usersContainer = new Container();
+  app.stage.addChild(usersContainer);
+}
+
+// ud = {name, icon, index(顔の番号), score}
+function addUser(ud){
+  if((ud == null) || (faceTex.length == 0)) return;
+  let idx = Number.isInteger(ud.index)? (((ud.index % faceTex.length) + faceTex.length) % faceTex.length) : 0;
+  let tex = faceTex[idx];
+
+  let face = new Sprite(tex);
+  let base = (tex.width > 0)? (40 / tex.width) : 1;
+  face.scale.set(base);
+  face.pivot.set(0, (tex.height * base) / 2);
+  face.position.set(60, 0);
+
+  let name = makeText(String((ud.name != undefined)? ud.name : ""), 16, 0x000000, 4);
+  name.pivot.set(0, name.height / 2);
+  name.position.set(20, 0);
+
+  let score = makeText("+" + ud.score, 14, 0xFF0000, 3);
+  score.pivot.set(0, score.height / 2);
+  score.position.set(60, 0);
+
+  let c = new Container();
+  c.addChild(face);
+  c.addChild(name);
+  c.addChild(score);
+  c.position.set(-100, Math.floor(Math.random() * (H / 3)));
+  usersContainer.addChild(c);
+  users.push({c: c, face: face, score: score, base: base, speed: Math.floor(Math.random() * 6) + 2});
+}
+
+function updateUsers(k){
+  userTick += k;
+  if(userTick > 60000) userTick -= 60000;
+  if(users.length == 0) return;
+  // 周期の中の位置(0〜16)。得点は 1 → 0.2 → 1 と伸び縮み、顔は 1〜9 の間だけ2倍
+  let p = userTick % USER_CYCLE;
+  let half = USER_CYCLE / 2;
+  let scoreScale = 0.2 + (0.8 * (Math.abs(p - half) / half));
+  let big = ((p >= 1) && (p < (half + 1)));
+  for(let cnt=users.length-1;cnt>=0;cnt--){
+    let u = users[cnt];
+    u.c.position.x += u.speed * k;
+    u.score.scale.set(scoreScale);
+    u.face.scale.set(big? (u.base * 2) : u.base);
+    u.face.rotation += 0.01 * k;
+    if(u.c.position.x >= (W + 100)){
+      usersContainer.removeChild(u.c);
+      u.c.destroy({children: true});
+      users.splice(cnt, 1);
+    }
+  }
+}
+
+///////////////////////////////////////////////////////////////////////
+// ゲームの表示: カウントダウン(チャレンジ開始！ / 3 / 2 / 1 / スタート！)
+
+function initCountDown(){
+  countdownText = makeText("チャレンジ開始！", 180, 0xFF0000, 8);
+  countdownText.anchor.set(0.5);
+  countdownContainer = new Container();
+  countdownContainer.addChild(countdownText);
+  countdownContainer.position.set(W / 2, H / 2);
+  countdownContainer.visible = false;
+  app.stage.addChild(countdownContainer);
+}
+
+// 文字を替えるたびに、大きいところから縮んで落ち着く
+function showCountDown(text){
+  countdownText.text = String(text);
+  countdownPopMs = COUNTDOWN_POP_MS;
+  countdownText.scale.set(1 + ((countdownPopMs / STEP_MS) * 0.1));
+  countdownContainer.visible = true;
+}
+
+function hideCountDown(){
+  countdownContainer.visible = false;
+  countdownPopMs = 0;
+}
+
+function updateCountDown(ms){
+  if(countdownPopMs <= 0) return;
+  countdownPopMs = Math.max(0, countdownPopMs - ms);
+  countdownText.scale.set(1 + ((countdownPopMs / STEP_MS) * 0.1));
+}
+
+///////////////////////////////////////////////////////////////////////
+// ゲームの表示: プレイ中(得点・残り時間・加点)
+
+function initPlaying(){
+  scoreText = makeText("得点 0 pt", 60, 0x8800FF, 6);
+  scoreText.anchor.set(0.5, 0);
+  ptimeText = makeText("残り 30 秒", 60, 0x0000FF, 4);
+  ptimeText.anchor.set(0.5, 0);
+  addScoreText = makeText("+", 240, 0x30FFA0, 8);
+  addScoreText.anchor.set(0.5);
+  addScoreText.scale.set(0.2);
+  addScoreText.visible = false;
+  playingContainer = new Container();
+  playingContainer.addChild(scoreText);
+  playingContainer.addChild(ptimeText);
+  playingContainer.addChild(addScoreText);
+  playingContainer.visible = false;
+  app.stage.addChild(playingContainer);
+  layoutPlaying();
+}
+
+function layoutPlaying(){
+  scoreText.position.set((W / 4) * 3, 20);
+  ptimeText.position.set(W / 4, 20);
+  addScoreText.position.set(W / 2, H / 2);
+}
+
+function showPlaying(sec){
+  scoreValue = 0;
+  scoreDirty = false;
+  scoreText.text = "得点 0 pt";
+  ptimeText.text = "残り " + sec + " 秒";
+  addScoreMs = 0;
+  addScoreText.visible = false;
+  addScoreText.scale.set(0.2);
+  playingContainer.visible = true;
+}
+
+function hidePlaying(){
+  playingContainer.visible = false;
+  addScoreMs = 0;
+  addScoreText.visible = false;
+  addScoreText.scale.set(0.2);
+}
+
+function setPlayTime(sec){
+  ptimeText.text = "残り " + sec + " 秒";
+}
+
+// 得点は続けて届くことがあるので、文字の作り直しは1フレームに1回までにする
+function setScore(score){
+  scoreValue = score;
+  scoreDirty = true;
+}
+
+function showAddScore(score){
+  if(score >= 0){
+    addScoreText.text = "+" + score;
+    addScoreText.style.fill = 0x30FFA0;
+  }else{
+    addScoreText.text = String(score);
+    addScoreText.style.fill = 0xFF0000;
+  }
+  let check = Math.abs(score);
+  let scale = 0.3;
+  if(check >= 1000){
+    scale = 2;
+  }else if(check >= 300){
+    scale = 1.5;
+  }else if(check >= 100){
+    scale = 1;
+  }else if(check >= 50){
+    scale = 0.6;
+  }
+  addScoreText.scale.set(scale);
+  addScoreText.visible = true;
+  addScoreMs = ADDSCORE_MS;
+}
+
+function updatePlaying(ms, k){
+  if(scoreDirty){
+    scoreDirty = false;
+    scoreText.text = "得点 " + scoreValue + " pt";
+  }
+  if(addScoreMs <= 0) return;
+  addScoreText.scale.set(addScoreText.scale.x * Math.pow(1.02, k));
+  addScoreText.rotation += 0.03 * k;
+  addScoreMs -= ms;
+  if(addScoreMs <= 0){
+    addScoreMs = 0;
+    addScoreText.visible = false;
+  }
+}
+
+///////////////////////////////////////////////////////////////////////
+// ゲームの表示: 結果(得点と順位)
+
+function initResult(){
+  resScoreText = makeText(" pt", 180, 0xFF0000, 8);
+  resScoreText.anchor.set(0.5);
+  resRankText = makeText("あなたの順位は　　位です。", 80, 0x003366, 6);
+  resRankText.anchor.set(0.5);
+  resRNumText = makeText("0", 140, 0x0000FF, 8);
+  resRNumText.anchor.set(0.5);
+  resultContainer = new Container();
+  resultContainer.addChild(resScoreText);
+  resultContainer.addChild(resRankText);
+  resultContainer.addChild(resRNumText);
+  resultContainer.visible = false;
+  app.stage.addChild(resultContainer);
+  layoutResult();
+}
+
+function layoutResult(){
+  resultContainer.position.set(W / 2, H / 2);
+  resRankText.position.set(0, H / 4);
+  resRNumText.position.set(120, H / 4);
+}
+
+// rank が無い(サーバーから順位を取れなかった)ときは、得点だけ出す
+function showResult(score, rank){
+  resScoreText.text = score + " pt";
+  let hasRank = (rank != null);
+  if(hasRank) resRNumText.text = String(rank);
+  resRankText.visible = hasRank;
+  resRNumText.visible = hasRank;
+  resultContainer.visible = true;
+}
+
+function hideResult(){
+  resultContainer.visible = false;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Resize
+
+function resize(w, h){
+  W = w;
+  H = h;
+  if(resizeTimer != null){
+    clearTimeout(resizeTimer);
+    resizeTimer = null;
+  }
+  resizeTimer = setTimeout(() => {
+    resizeTimer = null;
+    if(DEB) console.log("animation-center-worker resize: " + W + "x" + H);
+    app.renderer.resize(W, H);
+    layoutBg();
+    layoutBgLines();
+    faceContainer.position.set(W / 2, H / 2);
+    kusoContainer.position.set(W / 2, H / 2);
+    layoutChicken();
+    countdownContainer.position.set(W / 2, H / 2);
+    layoutPlaying();
+    layoutResult();
+  }, 50);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Message handler
+// init が済む前に届いた指示は取っておき、済んでから順に処理する
+
+let ready = false;
+let pending = [];
+
+function handle(data){
+  switch(data.type){
+  case "resize": resize(data.width, data.height); break;
+  case "setBg": setBg(data.url, data.seq); break;
+  case "startBgLines": startBgLines(); break;
+  case "stopBgLines": stopBgLines(); break;
+  case "addFace": addFace(data.index); break;
+  case "removeFace": removeFace(); break;
+  case "addKuso": addKuso(data.index); break;
+  case "removeKuso": removeKuso(); break;
+  case "startChicken": startChicken(); break;
+  case "addUser": addUser(data.user); break;
+  case "countdown": showCountDown(data.text); break;
+  case "countdownEnd": hideCountDown(); break;
+  case "playStart": showPlaying(data.sec); break;
+  case "playTime": setPlayTime(data.sec); break;
+  case "score": setScore(data.score); break;
+  case "addScore": showAddScore(data.score); break;
+  case "playEnd": hidePlaying(); break;
+  case "result": showResult(data.score, data.rank); break;
+  case "resultEnd": hideResult(); break;
+  default: break;
+  }
+}
+
+self.onmessage = async (e) => {
+  let data = e.data;
+  if(data.type == "init"){
+    try{
+      await init(data);
+    }catch(err){
+      self.postMessage({type: "error", message: String(err)});
+      return;
+    }
+    ready = true;
+    for(let cnt=0;cnt<pending.length;cnt++){
+      handle(pending[cnt]);
+    }
+    pending = [];
+    return;
+  }
+  if(!ready){
+    pending.push(data);
+    return;
+  }
+  handle(data);
+};

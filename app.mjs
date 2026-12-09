@@ -16,7 +16,7 @@ import dotenv from "dotenv";
 const fsp = fs.promises;
 const dirname = path.dirname(new URL(import.meta.url).pathname);
 const LISTEN_IP = "127.0.0.1";
-const LISTEN_PORT = 3179;
+const LISTEN_PORT = 3180;
 
 let webServer;
 let io;
