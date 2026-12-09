@@ -26,6 +26,13 @@ const MOVIE_ID = /^[0-9a-f]{24}$/;
 const MOVIE_EXTS = ["mp4", "webm"];
 const MOVIE_CLEAN_MS = 10 * 60 * 1000;
 
+// ランキング。サーバーを止めても消えないように RANK_FILE へ書き、起動のときに読み戻す。
+// 消すのは、center からリセットを頼まれたとき(POST /center/api/ranking/reset)だけ。
+const RANK_FILE = process.env.RANK_FILE || path.join(dirname, "data", "ranking.json");
+const RANK_SAVE_MS = 1000;                 // 変わってから書くまでの間(続けて変わるときに、まとめて書く)
+const RANK_GUEST_MS = 30 * 60 * 1000;      // ゲストのランキングに数える長さ(過去30分)
+const RANK_RESET_HEADER = "x-umakamon2";   // リセットの依頼に付けるヘッダー(ほかのサイトからの依頼を通さないため)
+
 let webServer;
 let io;
 let app;
@@ -42,7 +49,22 @@ function log(str){
   console.log("["+datetime+"] "+(str));
 }
 
+let rankDirty = false;
+let rankTimer = null;
+let rankSaving = false;
+
+// 起動のときに loadRanking() が書き込むので、下の try より前に置く
+let cons = {};      // connectionの一覧を管理するMAP  key = socket.id
+let clients = {};   // clientの一覧を管理するMAP      key = socket.id
+let masters = {};   // masterの一覧を管理するMAP      key = socket.id
+let users = {};     // userの一覧を管理するMAP        key = userid
+
+let snapshots = [];    // userランキングの集計用 (30分リングバッファ)
+let minuteDeltas = {};  // 1分間のscore増加分蓄積用
+let masterScores = {};  // masterスコアの集計用
+
 try {
+  await loadRanking();
   await runExpressApp();
   await runWebServer();
   runSocketServer();
@@ -51,6 +73,14 @@ try {
   setInterval(cleanMovies, MOVIE_CLEAN_MS);
 } catch (err) {
   console.error(err);
+}
+
+// 止めるときに、まだ書いていないランキングを書く
+for(let sig of ["SIGINT", "SIGTERM"]){
+  process.on(sig, ()=>{
+    flushRankingSync();
+    process.exit(0);
+  });
 }
 
 // 動画を保存する。できたら true
@@ -94,6 +124,115 @@ async function cleanMovies(){
   }
 }
 
+///////////////////////////////////////////////////////////////////////
+// ランキングの保存と復旧
+
+function rankingData(){
+  return JSON.stringify({version: 1, savedAt: Date.now(), masterScores: masterScores, users: users, snapshots: snapshots, minuteDeltas: minuteDeltas});
+}
+
+function isObj(v){
+  return (v != null) && (typeof v == "object") && !Array.isArray(v);
+}
+
+// 起動のときに読み戻す。ファイルが無ければ空で始める。壊れていたら、名前を変えて残し、空で始める
+async function loadRanking(){
+  let text = await fsp.readFile(RANK_FILE, "utf8").catch(()=>null);
+  if(text == null){
+    log("ranking : no file. start empty ("+RANK_FILE+")");
+    return;
+  }
+  let data = null;
+  try{
+    data = JSON.parse(text);
+  }catch(err){
+    data = null;
+  }
+  if(!isObj(data)){
+    let broken = RANK_FILE+".broken-"+Date.now();
+    await fsp.rename(RANK_FILE, broken).catch(()=>null);
+    log("ranking : file is broken. start empty (kept as "+broken+")");
+    return;
+  }
+  if(isObj(data.masterScores)) masterScores = data.masterScores;
+  if(isObj(data.users)) users = data.users;
+  if(isObj(data.minuteDeltas)) minuteDeltas = data.minuteDeltas;
+  if(Array.isArray(data.snapshots)){
+    // 止まっていた間に 30分を過ぎたぶんは捨てる
+    let limit = Date.now() - RANK_GUEST_MS;
+    snapshots = data.snapshots.filter((s)=> isObj(s) && isObj(s.deltas) && (s.timestamp >= limit));
+  }
+  log("ranking : loaded. center="+Object.keys(masterScores).length+" users="+Object.keys(users).length+" snapshots="+snapshots.length);
+}
+
+// ランキングが変わったときに呼ぶ。少し待って、まとめて書く
+function markRanking(){
+  rankDirty = true;
+  if(rankTimer != null) return;
+  rankTimer = setTimeout(()=>{
+    rankTimer = null;
+    saveRanking();
+  }, RANK_SAVE_MS);
+}
+
+// 書く。途中で止まっても壊れないように、別の名前で書いてから入れ替える。できたら true
+async function saveRanking(){
+  if(rankSaving){
+    markRanking();
+    return false;
+  }
+  rankSaving = true;
+  rankDirty = false;
+  let ok = false;
+  try{
+    await fsp.mkdir(path.dirname(RANK_FILE), {recursive: true});
+    let tmp = RANK_FILE+".tmp";
+    await fsp.writeFile(tmp, rankingData());
+    await fsp.rename(tmp, RANK_FILE);
+    ok = true;
+  }catch(err){
+    console.error("saveRanking failed:", err.message);
+    rankDirty = true;
+  }
+  rankSaving = false;
+  return ok;
+}
+
+function flushRankingSync(){
+  if(!rankDirty) return;
+  try{
+    fs.mkdirSync(path.dirname(RANK_FILE), {recursive: true});
+    let tmp = RANK_FILE+".tmp";
+    fs.writeFileSync(tmp, rankingData());
+    fs.renameSync(tmp, RANK_FILE);
+    rankDirty = false;
+  }catch(err){
+    console.error("flushRankingSync failed:", err.message);
+  }
+}
+
+// リセット。center の得点と、ゲストの得点を消す。ゲストの登録(名前とアイコン)は残す(つないだままのスマホが使えるように)。
+// 消す前のファイルは、名前を変えて残す。できたら true
+async function resetRanking(){
+  let stamp = new Date().toFormat("YYYYMMDD-HH24MISS");
+  let backup = RANK_FILE.replace(/\.json$/, "")+"-before-reset-"+stamp+".json";
+  await saveRanking();
+  await fsp.copyFile(RANK_FILE, backup).catch(()=>null);
+  masterScores = {};
+  snapshots = [];
+  minuteDeltas = {};
+  for(let userid in users){
+    users[userid].score = 0;
+  }
+  let ok = await saveRanking();
+  log("ranking : RESET "+(ok ? "saved" : "SAVE FAILED")+" (backup "+backup+")");
+  for(let key in masters){
+    io.to(key).emit("rankingReset");
+  }
+  broadcast30minRanking();
+  return ok;
+}
+
 function basicAuth(req, res, next){
   const user = auth(req);
   const validUser = process.env.BASIC_USER;
@@ -113,6 +252,15 @@ async function runExpressApp() {
   // プレイ動画の受け取り(center から。BASIC 認証の内側)
   app.get('/center/api/config',basicAuth,(req,res)=>{
     res.json({publicUrl: process.env.PUBLIC_URL || ""});
+  });
+  // ランキングのリセット(center から。BASIC 認証の内側)
+  app.post('/center/api/ranking/reset',basicAuth,async (req,res)=>{
+    if(req.headers[RANK_RESET_HEADER] != "reset"){
+      res.status(400).json({ok:false});
+      return;
+    }
+    let ok = await resetRanking();
+    res.status(ok ? 200 : 500).json({ok:ok});
   });
   app.put('/center/api/movie/:id',basicAuth,express.raw({type: ()=>true, limit: MOVIE_MAX_BYTES}),async (req,res)=>{
     let id = req.params.id;
@@ -157,15 +305,6 @@ async function runWebServer() {
   });
 }
 
-let cons = {};      // connectionの一覧を管理するMAP  key = socket.id
-let clients = {};   // clientの一覧を管理するMAP      key = socket.id
-let masters = {};   // masterの一覧を管理するMAP      key = socket.id
-let users = {};     // userの一覧を管理するMAP        key = userid
-
-let snapshots = [];    // userランキングの集計用 (30分リングバッファ)
-let minuteDeltas = {};  // 1分間のscore増加分蓄積用
-let masterScores = {};  // masterスコアの集計用
-
 function runSocketServer(){
   io = new Server(webServer, {path:"/ws"});
   io.on("connection",(socket)=>{
@@ -209,6 +348,7 @@ function runSocketServer(){
         icon:users[userid].icon,
         score:users[userid].score
       });
+      markRanking();
       let len = getUserNum();
       for(let key in clients){
         io.to(key).emit("clients",len);
@@ -239,6 +379,7 @@ function runSocketServer(){
           let delta = getScore(index);
           users[userid].score = users[userid].score + delta
           minuteDeltas[userid] = (minuteDeltas[userid] || 0) + delta;
+          markRanking();
           score = users[userid].score;
           for(let key in masters){
             let sendData = {
@@ -271,6 +412,7 @@ function runSocketServer(){
     socket.on("updateCenterScore",(data,callback)=>{
     // "master" 複数発行できるが基本1台という想定なので、得点は上書きする。
       masterScores[""+data.time] = data; // data = {time:time, score:score}
+      markRanking();
       const scores = calcMasterRanking(data.time);
       callback(scores);
     });
@@ -386,6 +528,7 @@ function calcScore() {
     timestamp: Date.now(),
     deltas: { ...minuteDeltas }
   };
+  if(Object.keys(minuteDeltas).length > 0) markRanking();
   snapshots.push(snap);
   if (snapshots.length > 300) snapshots.shift();
   minuteDeltas = {};

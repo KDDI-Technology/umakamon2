@@ -397,6 +397,55 @@ html,body {
 
 } /* @Media */
 
+#rankReset{
+  position:absolute;
+  top:0;
+  left:0;
+  width:100%;
+  height:100%;
+  z-index:100;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  background-color:rgba(0,0,0,0.6);
+}
+#rankResetBox{
+  min-width:520px;
+  padding:36px 48px;
+  text-align:center;
+  background-color:white;
+  border:6px solid #d4380d;
+  border-radius:24px;
+}
+#rankResetMsg{
+  font-size:36px;
+  line-height:1.5;
+  color:#333;
+}
+#rankResetBtns{
+  margin-top:28px;
+}
+#rankResetBtns button{
+  width:180px;
+  height:64px;
+  margin:0 16px;
+  font-size:32px;
+  border:none;
+  border-radius:64px;
+  cursor:pointer;
+}
+#rankResetYes{
+  color:white;
+  background-color:#d4380d;
+}
+#rankResetNo{
+  color:black;
+  background-color:#ddd;
+}
+#rankResetBtns button:focus{
+  outline:5px solid #0066ff;
+  outline-offset:3px;
+}
 #movieQr{
   position: fixed;
   left: 50%;
@@ -430,6 +479,12 @@ html,body {
 <body>
 <div id="main">
   <div id="pixi_wrapper"></div>
+  <div id="rankReset" class="hide">
+    <div id="rankResetBox">
+      <div id="rankResetMsg"></div>
+      <div id="rankResetBtns"><button id="rankResetYes">はい</button><button id="rankResetNo">いいえ</button></div>
+    </div>
+  </div>
   <div id="movieQr" class="hide"><div class="movieQrCode"></div><div class="movieQrText">プレイどうが</div></div>
   <div class="talogo"></div>
   <div id="titleWrapper">
@@ -965,6 +1020,16 @@ $loadingAnim.classList.add("hide");
 // Key Event
 document.body.onkeydown = function(ev){
   console.log("keydown: "+ev.keyCode);
+  // リセットのダイアログが出ている間は、ほかのキーを効かせない(Esc で閉じる。Enter と Space は、選んでいるボタンを押す)
+  if(rankResetOpen()){
+    if(ev.keyCode == 27) closeRankReset();
+    return;
+  }
+  if(ev.shiftKey && (ev.keyCode == 80)){ // Shift+p
+    openRankReset();
+    ev.preventDefault();
+    return;
+  }
   switch(ev.keyCode){
   case 32: $start.click();  break;  // space
   case 48: testFire(controllerMap.key0);  break;  // 0
@@ -981,6 +1046,50 @@ document.body.onkeydown = function(ev){
   default:break;
   }
 }
+
+// ランキングのリセット。Shift+p でダイアログを出し、「はい」でサーバーのランキングを消す
+const RANK_RESET_ASK = "ランキングを リセットしますか？<br>（もとには もどせません）";
+const RANK_RESET_CLOSE_MS = 1500;
+const $rankReset = document.querySelector("#rankReset");
+const $rankResetMsg = document.querySelector("#rankResetMsg");
+const $rankResetBtns = document.querySelector("#rankResetBtns");
+const $rankResetYes = document.querySelector("#rankResetYes");
+const $rankResetNo = document.querySelector("#rankResetNo");
+let rankResetBusy = false;
+function rankResetOpen(){
+  return !$rankReset.classList.contains("hide");
+}
+function openRankReset(){
+  $rankResetMsg.innerHTML = RANK_RESET_ASK;
+  $rankResetBtns.classList.remove("hide");
+  $rankReset.classList.remove("hide");
+  $rankResetNo.focus(); // まちがえて Enter を押しても消えないように、「いいえ」を選んでおく
+}
+function closeRankReset(){
+  if(rankResetBusy) return;
+  $rankReset.classList.add("hide");
+}
+$rankResetNo.onclick = closeRankReset;
+$rankResetYes.onclick = async ()=>{
+  if(rankResetBusy) return;
+  rankResetBusy = true;
+  $rankResetBtns.classList.add("hide");
+  $rankResetMsg.innerHTML = "リセットしています…";
+  let ok = false;
+  try{
+    let res = await fetch("/center/api/ranking/reset", {method: "POST", headers: {"x-umakamon2": "reset"}});
+    ok = res.ok;
+  }catch(e){
+    ok = false;
+  }
+  console.log("ranking reset: "+(ok ? "ok" : "NG"));
+  if(ok) await uirank.reload();
+  $rankResetMsg.innerHTML = ok ? "リセットしました。" : "リセットに しっぱいしました。";
+  setTimeout(()=>{
+    rankResetBusy = false;
+    closeRankReset();
+  }, RANK_RESET_CLOSE_MS);
+};
 
 // 缶を叩く合図(MIDI)を遅らせる量(ms)。MIDI は WebAudio の音より早く届くので、缶の音と
 // スピーカーの音がそろうように合わせる(RG の STim と同じ)。s で +10、Shift+s で -10。値は端末に覚えておく

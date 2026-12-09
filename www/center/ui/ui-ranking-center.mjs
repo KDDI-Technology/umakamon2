@@ -57,6 +57,15 @@ class uiRankingCenter{
     this.socket.on("rankingUpdate",(data)=>{
       this.#updateView(data);
     });
+    // サーバーでランキングがリセットされた
+    this.socket.on("rankingReset",()=>{
+      this.reload();
+    });
+    await this.#updateRanking();
+    await this.#updateCenterScores();
+  }
+  // サーバーから取り直して、表を描き直す
+  async reload(){
     await this.#updateRanking();
     await this.#updateCenterScores();
   }
