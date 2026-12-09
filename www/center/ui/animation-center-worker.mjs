@@ -83,6 +83,7 @@ const BG_LINES_MIN = 4;                  // 集中線の本数(出すたびに�
 const BG_LINES_MAX = 8;
 const BG_LINES_MANY_MIN = 16;            // リズムにちょうど合ったときの本数
 const BG_LINES_MANY_MAX = 24;
+const BG_LINES_FULL = 48;                // 続けて合ったときの本数(透けない線で画面を埋める。間引く前のもとの出し方)
 const JUST_PX = 256;                     // リズムにちょうど合ったときに出す、丸い画像の大きさ(テクスチャの一辺)
 const BG_LINES_ALPHA = 0.7;              // 集中線の濃さ(1 = 透けない)
 const BG_REDRAW_MS = 120 * STEP_MS;      // 集中線を描き直すまで
@@ -123,7 +124,7 @@ let bgVfx = null;      // 曲が鳴っている間の VFX(bg-vfx.mjs)
 let grpContainer = null;
 let linesOn = false;
 let linesMs = 0;
-let linesMany = false;
+let linesLevel = 0;
 
 // 顔・うんち
 let faceContainer = null;
@@ -354,24 +355,33 @@ function clearBgLines(){
   }
 }
 
-function drawBgLine(){
+// angle: 向き(ラジアン)。省くと乱数
+function drawBgLine(angle){
   let size = Math.max(W, H) * 1.5;
   let color = LINE_COLORS[Math.floor(Math.random() * LINE_COLORS.length)];
   let line = new Graphics();
   line.poly([0, 0, size, -150, size, 150]).fill(color);
   line.position.set(W / 2, H / 2);
-  line.rotation = Math.random() * Math.PI * 2;   // 向きは乱数(等間隔にしない)
+  line.rotation = (angle != undefined)? angle : (Math.random() * Math.PI * 2);   // 向きは乱数(等間隔にしない)
   grpContainer.addChild(line);
 }
 
-// many: 多く出す(リズムにちょうど合ったとき)
-function startBgLines(many){
+// level: 0 = 少なく(ふつう) / 1 = 多く(リズムにちょうど合ったとき) / 2 = 透けない線で画面を埋める(続けて合ったとき)
+function startBgLines(level){
   linesOn = true;
   linesMs = 0;
-  linesMany = (many === true);
+  linesLevel = (level > 0)? level : 0;
   clearBgLines();
-  let min = linesMany? BG_LINES_MANY_MIN : BG_LINES_MIN;
-  let max = linesMany? BG_LINES_MANY_MAX : BG_LINES_MAX;
+  grpContainer.alpha = (linesLevel >= 2)? 1 : BG_LINES_ALPHA;
+  if(linesLevel >= 2){
+    // もとの出し方: 1ラジアンずつ向きをずらして 48本
+    for(let cnt=1;cnt<=BG_LINES_FULL;cnt++){
+      drawBgLine(cnt);
+    }
+    return;
+  }
+  let min = (linesLevel == 1)? BG_LINES_MANY_MIN : BG_LINES_MIN;
+  let max = (linesLevel == 1)? BG_LINES_MANY_MAX : BG_LINES_MAX;
   let n = min + Math.floor(Math.random() * (max - min + 1));
   for(let cnt=0;cnt<n;cnt++){
     drawBgLine();
@@ -388,7 +398,7 @@ function updateBgLines(ms, k){
   if(!linesOn) return;
   linesMs += ms;
   if(linesMs > BG_REDRAW_MS){
-    startBgLines(linesMany);
+    startBgLines(linesLevel);
   }else{
     grpContainer.rotation += BG_ROTATION_SPEED * k;
   }
@@ -746,8 +756,8 @@ function setScore(score){
 }
 
 // big: リズムにちょうど合ったときの倍率(score はもう掛けてある値。ふつうは 0)。
-// 文字の大きさは、掛ける前の点数で決めた大きさの 2倍にする(画面の幅には収める)
-function showAddScore(score, big){
+// 文字の大きさは、掛ける前の点数で決めた大きさの 2倍にする(画面の幅には収める)。combo(続けて合った)なら、さらに 2倍
+function showAddScore(score, big, combo){
   if(score >= 0){
     addScoreText.text = "+" + score;
     addScoreText.style.fill = 0x30FFA0;
@@ -767,6 +777,7 @@ function showAddScore(score, big){
     scale = 0.6;
   }
   if(big > 0) scale *= 2;
+  if(combo === true) scale *= 2;
   addScoreText.scale.set(1);
   let fit = (W * 0.9) / Math.max(1, addScoreText.width);   // 画面の幅の 9割に収まる倍率
   addScoreText.scale.set(Math.min(scale, fit));
@@ -990,7 +1001,7 @@ function handle(data){
   case "setBg": setBg(data.url, data.seq); break;
   case "vfxSync": bgVfx.sync(data, bgTex, bgSprite); break;
   case "vfxStop": bgVfx.stop(bgSprite); break;
-  case "startBgLines": startBgLines(data.many); break;
+  case "startBgLines": startBgLines(data.level); break;
   case "stopBgLines": stopBgLines(); break;
   case "addFace": addFace(data.index, data.set, data.just); break;
   case "removeFace": removeFace(); break;
@@ -1004,7 +1015,7 @@ function handle(data){
   case "playStart": showPlaying(data.sec); break;
   case "playTime": setPlayTime(data.sec); break;
   case "score": setScore(data.score); break;
-  case "addScore": showAddScore(data.score, data.big); break;
+  case "addScore": showAddScore(data.score, data.big, data.combo); break;
   case "playEnd": hidePlaying(); break;
   case "result": showResult(data.score, data.rank); break;
   case "resultEnd": hideResult(); break;

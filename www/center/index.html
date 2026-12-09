@@ -552,11 +552,16 @@ function playHit(player,index,withCan){
 // 合ったときは、食べものの絵の代わりに曲のもとにした画像を出し、放射の線を増やし、得点を JUST_MULTI 倍にする
 const JUST_RATIO = 0.1;   // 拍(4分音符)の長さに対する割合。前後それぞれ
 const JUST_MULTI = 5;
+// 続けて合ったときは、倍率をさらに倍々にする(2回続けて 10倍、3回で 20倍 …)。上限は JUST_COMBO_MAX 回ぶん
+const JUST_COMBO_MAX = 6; // 5 × 2^5 = 160倍まで
 let justCheck = null;     // () => true / false。BGM の準備ができたら入る
+let justCombo = 0;        // いま続けて合っている回数(合わなかった入力、はずれ、ゲームの開始で 0 に戻す)
 
-// 戻り値: リズムにちょうど合ったか
+// 戻り値: 得点の倍率。リズムにちょうど合っていなければ 0
 function startAnim(_index,mode,set){
   let just = (justCheck != null) && justCheck();
+  justCombo = just ? (justCombo + 1) : 0;
+  let combo = (justCombo >= 2);   // 倍々になっている
   if(animTimer != null){
     clearTimeout(animTimer);
     anim.removeFace();
@@ -565,17 +570,19 @@ function startAnim(_index,mode,set){
   let player = ((set == "sushi") && (sushiSmp.length > 0))? sushiSmp : smp2;
   let sindex = Math.floor(Math.random() * ((player === sushiSmp)? sushiSmp.length : 16));
   playHit(player,sindex,(mode == undefined));
-  anim.startBgLines(just);
+  // 放射の線: ふつうは少なく / 合ったら多く / 倍々の間は、透けない線で画面を埋める
+  anim.startBgLines(combo ? 2 : (just ? 1 : 0));
   anim.addFace(_index,set,just);
   animTimer = setTimeout((e)=>{
     anim.stopBgLines();
     anim.removeFace();
     animTimer = null;
   },ANIM_TIME);
-  return just;
+  return just ? (JUST_MULTI * Math.pow(2,Math.min(justCombo,JUST_COMBO_MAX) - 1)) : 0;
 }
 
 function startKuso(_index,mode,set){
+  justCombo = 0;
   if(kusoTimer != null){
     clearTimeout(kusoTimer);
     anim.removeKuso();
@@ -787,7 +794,7 @@ function onBtnButton(num,val,device){
       case 15: multi = 200; break;
       }
       const score = Math.floor(multi * Math.random() * 2);
-      game.addScore(just ? (score * JUST_MULTI) : score,"center",just ? JUST_MULTI : 0);
+      game.addScore(just ? (score * just) : score,"center",just,(justCombo >= 2));
     }
     playHit(smp2,index,(game.getStatus() == 0));
   }
@@ -872,7 +879,7 @@ joypad.on("button_press",(e)=>{
     let just = startAnim(index,undefined,controllerMap.gamepad);
     if(game.getStatus() == 2){
       const score = Math.floor(Math.random()*40);
-      game.addScore(just ? (score * JUST_MULTI) : score,"center",just ? JUST_MULTI : 0);
+      game.addScore(just ? (score * just) : score,"center",just,(justCombo >= 2));
     }
   }
 
@@ -1011,6 +1018,7 @@ function toggleCanMode(){
 
 function gameStart(){
   if(game.getStatus() == 0){
+    justCombo = 0;
     game.start();
     // カウントダウンの間に、いまのカメラの映像から BGM を用意する(待たない)
     bgm.prepare();
@@ -1028,7 +1036,7 @@ function testFire(set){
 }
 
 function fire(score,index,set){
-  let just = false;
+  let just = 0;
   if(score >= 0){
     if(index == undefined){
       index = (score % 8)+1;
@@ -1041,7 +1049,7 @@ function fire(score,index,set){
     startKuso(index,undefined,set);
   }
   if(game.getStatus() == 2){
-    game.addScore(just ? (score * JUST_MULTI) : score,"center",just ? JUST_MULTI : 0);
+    game.addScore(just ? (score * just) : score,"center",just,(justCombo >= 2));
   }
 }
 
