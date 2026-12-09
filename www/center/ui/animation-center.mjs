@@ -116,6 +116,9 @@ class animation{
   }
 
   // 演出
+  // 背景の VFX。曲の拍の位置を知らせる(最初の 1回で始まる)。clock: {step, at, stepMs}
+  vfxSync(clock, force){ this._post({type: "vfxSync", step: clock.step, at: clock.at, stepMs: clock.stepMs, force: force}); }
+  vfxStop(){ this._post({type: "vfxStop"}); }
   startBgLines(){ this._post({type: "startBgLines"}); }
   stopBgLines(){ this._post({type: "stopBgLines"}); }
   // set: 絵のセット("nagasaki"(既定) / "sushi")

@@ -180,6 +180,18 @@ class bgmPlayer{
     while((k < 16) && (at(k) < now)) k ++;
     return Math.max(0, at(k) - p.context.currentTime);
   }
+  // 曲の拍の位置(背景の VFX 用)。曲が鳴っていなければ null
+  // 戻り値: { step: 16分音符の番号, at: その音が耳に届く時刻(performance.timeOrigin + performance.now() のミリ秒), stepMs: 16分の長さ }
+  clock(){
+    let p = this.p;
+    if(!this.playing || (p == null)) return null;
+    let iv = p.timeIntvl;
+    let next = p._schedNextTime;
+    if(!(iv > 0) || (next == null) || p._schedHold || (p.nowSeqIdx == null)) return null;
+    let late = (p.context.outputLatency > 0)? p.context.outputLatency : 0;
+    let sec = (next - p.context.currentTime) + late;
+    return { step: p.cnt, at: performance.timeOrigin + performance.now() + (sec * 1000), stepMs: iv * 1000 };
+  }
   // 止める(鳴らす前でも、読み込みの途中でもよい)。次の曲のために player を作り直す
   stop(){
     if(this.endTimer != null){

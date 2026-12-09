@@ -81,6 +81,10 @@ class bgm{
   nextStepIn(){
     return this.player.nextStepIn();
   }
+  // 曲の拍の位置(背景の VFX 用)。曲が鳴っていなければ null
+  clock(){
+    return this.player.clock();
+  }
   // 止めて、用意した曲を捨てる(ゲームを打ち切ったとき)
   stop(){
     this.seq ++;

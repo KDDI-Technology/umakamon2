@@ -12,6 +12,7 @@
 import {
   Application, Container, Graphics, Sprite, Text, Texture
 } from "/dependencies/pixi-v8-webworker.min.mjs";
+import BgVfx from "./bg-vfx.mjs";
 
 const DEB = false;
 
@@ -111,6 +112,7 @@ let bgSprite = null;
 let bgTex = null;
 let bgBmp = null;
 let bgSeq = -1;
+let bgVfx = null;      // 曲が鳴っている間の VFX(bg-vfx.mjs)
 
 // 集中線
 let grpContainer = null;
@@ -253,6 +255,7 @@ async function init(data){
     // 止まっていた後(タブの復帰など)に一度に進めすぎない
     let ms = Math.min(Math.max(ticker.elapsedMS, 0), 200);
     let k = ms / STEP_MS;
+    bgVfx.update();
     updateBgLines(ms, k);
     updateFaces(k);
     updateKusos(k);
@@ -271,6 +274,8 @@ async function init(data){
 function initBg(){
   bgContainer = new Container();
   app.stage.addChild(bgContainer);
+  bgVfx = new BgVfx(bgContainer);
+  bgVfx.resize(W, H);
 }
 
 // CSS の background-size: cover / background-position: center と同じ置き方
@@ -302,7 +307,11 @@ async function setBg(url, seq){
   bgSprite = new Sprite(bgTex);
   bgSprite.anchor.set(0.5);
   layoutBg();
-  bgContainer.addChild(bgSprite);
+  bgContainer.addChildAt(bgSprite, 0);
+  if(bgVfx.on){
+    bgSprite.visible = false;
+    bgVfx.setTexture(bgTex);
+  }
   if(oldSpr != null){
     bgContainer.removeChild(oldSpr);
     oldSpr.destroy();
@@ -905,6 +914,7 @@ function resize(w, h){
     if(DEB) console.log("animation-center-worker resize: " + W + "x" + H);
     app.renderer.resize(W, H);
     layoutBg();
+    bgVfx.resize(W, H);
     layoutBgLines();
     faceContainer.position.set(W / 2, H / 2);
     kusoContainer.position.set(W / 2, H / 2);
@@ -927,6 +937,8 @@ function handle(data){
   switch(data.type){
   case "resize": resize(data.width, data.height); break;
   case "setBg": setBg(data.url, data.seq); break;
+  case "vfxSync": bgVfx.sync(data, bgTex, bgSprite); break;
+  case "vfxStop": bgVfx.stop(bgSprite); break;
   case "startBgLines": startBgLines(); break;
   case "stopBgLines": stopBgLines(); break;
   case "addFace": addFace(data.index, data.set); break;
