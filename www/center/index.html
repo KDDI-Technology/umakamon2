@@ -550,7 +550,7 @@ function playHit(player,index,withCan){
 
 // リズムにちょうど合ったか(プレイ中に、拍の前後 JUST_RATIO 以内で押したとき)。
 // 合ったときは、食べものの絵の代わりに曲のもとにした画像を出し、放射の線を増やし、得点を JUST_MULTI 倍にする
-const JUST_RATIO = 0.1;   // 拍(4分音符)の長さに対する割合。前後それぞれ
+const JUST_RATIO = 0.07;  // 拍(4分音符)の長さに対する割合。前後それぞれ
 const JUST_MULTI = 5;
 // 続けて合ったときは、倍率をさらに倍々にする(2回続けて 10倍、3回で 20倍 …)。上限は JUST_COMBO_MAX 回ぶん
 const JUST_COMBO_MAX = 6; // 5 × 2^5 = 160倍まで
