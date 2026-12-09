@@ -1,0 +1,484 @@
+<!doctype html>
+<!--
+facetest/index.html
+umakamon2 (ながさき うまかもん2) : 顔検出の評価ページ
+(c)2026 by KDDI Technology
+Programmed by Claude Code
+
+Chrome の FaceDetector と MediaPipe の FaceDetector を、同じ映像・同じ画像で並べて比べる。
+顔は動物の顔で隠して出す(「枠を出す」で検出した箱を重ねて確かめられる)。
+画像はすべてこのブラウザの中で処理し、外へは送らない。保存もしない。
+-->
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>顔検出の評価 - うまかもん2</title>
+<style>
+*{
+  margin:0px;
+  padding:0px;
+  box-sizing: border-box;
+}
+html,body{
+  background-color:#202428;
+  color:#eeeeee;
+  font-family: sans-serif;
+  font-size:14px;
+}
+#main{
+  padding:12px;
+}
+h1{
+  font-size:18px;
+  margin-bottom:8px;
+}
+.row{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px 16px;
+  align-items:center;
+  margin-bottom:8px;
+}
+.box{
+  border:1px solid #555555;
+  border-radius:6px;
+  padding:6px 10px;
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px 12px;
+  align-items:center;
+}
+.boxTitle{
+  color:#ffd54a;
+  font-weight:bold;
+}
+button{
+  font-size:14px;
+  padding:4px 12px;
+  cursor:pointer;
+}
+select,input[type="number"]{
+  font-size:14px;
+  padding:2px 4px;
+}
+#panels{
+  display:flex;
+  gap:12px;
+}
+.panel{
+  flex:1;
+  min-width:0;
+}
+.panelTitle{
+  font-size:15px;
+  font-weight:bold;
+  margin-bottom:4px;
+}
+.panel canvas{
+  width:100%;
+  background-color:black;
+  display:block;
+}
+.stat{
+  font-family: monospace;
+  font-size:13px;
+  margin-top:4px;
+  white-space:pre;
+  min-height:36px;
+}
+.ng{
+  color:#ff8080;
+}
+#result{
+  margin-top:12px;
+  border-collapse:collapse;
+  font-family: monospace;
+  font-size:13px;
+}
+#result th,#result td{
+  border:1px solid #555555;
+  padding:3px 8px;
+  text-align:right;
+}
+#result td:first-child,#result th:first-child{
+  text-align:left;
+}
+#note{
+  margin-top:12px;
+  color:#aaaaaa;
+  line-height:1.6;
+}
+.hide{
+  display:none!important;
+}
+</style>
+</head>
+<body>
+<div id="main">
+<h1>顔検出の評価 (Chrome FaceDetector / MediaPipe)</h1>
+<div class="row">
+<div class="box">
+<span class="boxTitle">入力</span>
+<button id="camStart">カメラ開始</button>
+<button id="camStop" disabled>カメラ停止</button>
+<select id="camSize">
+<option value="1280x720">1280x720</option>
+<option value="1920x1080">1920x1080</option>
+<option value="640x480">640x480</option>
+</select>
+<label>画像ファイル <input type="file" id="files" accept="image/*" multiple></label>
+</div>
+<div class="box">
+<span class="boxTitle">表示</span>
+<label><input type="checkbox" id="optMask" checked> 動物で隠す</label>
+<label><input type="checkbox" id="optBox"> 枠を出す</label>
+<label>大きさ <input type="number" id="optScale" value="1.6" min="1" max="3" step="0.1" style="width:60px"></label>
+<button id="shuffle">動物を入れ替え</button>
+</div>
+</div>
+<div class="row">
+<div class="box">
+<span class="boxTitle">Chrome</span>
+<label><input type="checkbox" id="chFast"> fastMode</label>
+</div>
+<div class="box">
+<span class="boxTitle">MediaPipe</span>
+<label>実行 <select id="mpDelegate"><option value="GPU">GPU</option><option value="CPU">CPU</option></select></label>
+<label>確からしさの下限 <input type="number" id="mpConf" value="0.5" min="0.1" max="0.9" step="0.1" style="width:60px"></label>
+<label>分割 <select id="mpTiles"><option value="1">なし</option><option value="2">2x2</option><option value="3">3x3</option></select></label>
+</div>
+<button id="apply">設定を反映</button>
+</div>
+<div id="panels">
+<div class="panel">
+<div class="panelTitle">Chrome FaceDetector</div>
+<canvas id="cvChrome" width="1280" height="720"></canvas>
+<div class="stat" id="stChrome">-</div>
+</div>
+<div class="panel">
+<div class="panelTitle">MediaPipe FaceDetector (BlazeFace short range)</div>
+<canvas id="cvMp" width="1280" height="720"></canvas>
+<div class="stat" id="stMp">-</div>
+</div>
+</div>
+<table id="result" class="hide">
+<thead>
+<tr><th>画像</th><th>大きさ</th><th>Chrome 人数</th><th>Chrome ms</th><th>MediaPipe 人数</th><th>MediaPipe ms</th></tr>
+</thead>
+<tbody></tbody>
+</table>
+<div id="note">
+・Chrome の FaceDetector は chrome://flags/#enable-experimental-web-platform-features を Enabled にすると使えます。<br>
+・カメラでは「人数 / 1回の検出にかかった時間(直近の平均) / 1秒あたりの処理回数」を出します。2方式は同じコマを順に検出します。<br>
+・画像ファイルは複数選べます。1枚につき各方式で5回検出し、2回目以降の平均時間を表に出します(1回目は準備の時間が入るため)。<br>
+・MediaPipe の「分割」は、全体に加えて画面を分割した領域でも検出します。遠くの小さい顔を拾えますが、そのぶん時間がかかります。
+</div>
+</div>
+<script type="module">
+import { ChromeFaceDetector, MediaPipeFaceDetector, FaceMasker } from "../ui/facemask.mjs";
+
+const $camStart = document.querySelector("#camStart");
+const $camStop = document.querySelector("#camStop");
+const $camSize = document.querySelector("#camSize");
+const $files = document.querySelector("#files");
+const $optMask = document.querySelector("#optMask");
+const $optBox = document.querySelector("#optBox");
+const $optScale = document.querySelector("#optScale");
+const $shuffle = document.querySelector("#shuffle");
+const $chFast = document.querySelector("#chFast");
+const $mpDelegate = document.querySelector("#mpDelegate");
+const $mpConf = document.querySelector("#mpConf");
+const $mpTiles = document.querySelector("#mpTiles");
+const $apply = document.querySelector("#apply");
+const $result = document.querySelector("#result");
+const $resultBody = document.querySelector("#result tbody");
+
+const IMAGE_RUNS = 5;
+
+// 方式ごとの表示先と状態
+const engines = {
+  chrome: {canvas: document.querySelector("#cvChrome"), stat: document.querySelector("#stChrome"), detector: null, masker: null, times: [], count: 0, error: null},
+  mp: {canvas: document.querySelector("#cvMp"), stat: document.querySelector("#stMp"), detector: null, masker: null, times: [], count: 0, error: null}
+};
+
+const video = document.createElement("video");
+video.playsInline = true;
+video.muted = true;
+const frame = document.createElement("canvas");   // 2方式に同じコマを渡すための写し
+const frameCtx = frame.getContext("2d", {willReadFrequently: true});
+
+let stream = null;
+let running = false;
+let busy = false;       // 画像の評価中・設定の反映中
+let loopCount = 0;
+let loopPrev = 0;
+let loopFps = 0;
+
+///////////////////////////////////////////////////////////////////////
+// 準備
+
+async function setupEngines(){
+  for(let key in engines){
+    if(engines[key].detector != null) engines[key].detector.close();
+    engines[key].detector = null;
+    engines[key].error = null;
+    engines[key].times = [];
+  }
+  let ch = new ChromeFaceDetector({maxFaces: 30, fastMode: $chFast.checked});
+  engines.chrome.detector = await ch.init();
+  if(engines.chrome.detector == null){
+    engines.chrome.error = ChromeFaceDetector.isSupported()? "初期化に失敗しました" : "この Chrome では使えません (flags を有効にしてください)";
+  }
+  let mp = new MediaPipeFaceDetector({delegate: $mpDelegate.value, minConfidence: Number($mpConf.value), tiles: Number($mpTiles.value)});
+  engines.mp.detector = await mp.init();
+  if(engines.mp.detector == null){
+    engines.mp.error = "初期化に失敗しました (コンソールを確認してください)";
+  }
+  for(let key in engines){
+    if(engines[key].error != null) showStat(key);
+  }
+}
+
+async function setupMaskers(){
+  for(let key in engines){
+    engines[key].masker = await (new FaceMasker({scale: Number($optScale.value)})).init();
+  }
+}
+
+///////////////////////////////////////////////////////////////////////
+// 検出と表示
+
+function avg(arr){
+  if(arr.length == 0) return 0;
+  let sum = 0;
+  for(let cnt=0;cnt<arr.length;cnt++){
+    sum += arr[cnt];
+  }
+  return sum / arr.length;
+}
+
+function showStat(key, extra){
+  let e = engines[key];
+  if(e.error != null){
+    e.stat.textContent = e.error;
+    e.stat.classList.add("ng");
+    return;
+  }
+  e.stat.classList.remove("ng");
+  e.stat.textContent = "人数 " + e.count + "   検出 " + avg(e.times).toFixed(1) + " ms" + ((extra != undefined)? ("   " + extra) : "");
+}
+
+// source(canvas)を1回検出して、結果を canvas へ描く。戻り値 {faces, ms}(使えない方式は null)
+async function runEngine(key, source, w, h, keepTracks){
+  let e = engines[key];
+  let ctx = e.canvas.getContext("2d");
+  if((e.canvas.width != w) || (e.canvas.height != h)){
+    e.canvas.width = w;
+    e.canvas.height = h;
+  }
+  if(e.detector == null){
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, 0, w, h);
+    return null;
+  }
+  let t0 = performance.now();
+  let faces = await e.detector.detect(source);
+  let ms = performance.now() - t0;
+  e.times.push(ms);
+  if(e.times.length > 30) e.times.shift();
+  e.count = (faces != null)? faces.length : 0;
+
+  ctx.drawImage(source, 0, 0, w, h);
+  if(!keepTracks) e.masker.reset();
+  e.masker.scale = Number($optScale.value) || 1.6;
+  let tracks = e.masker.update(faces);
+  if($optMask.checked) e.masker.draw(ctx, tracks);
+  if($optBox.checked && (faces != null)){
+    ctx.lineWidth = Math.max(2, w / 500);
+    ctx.strokeStyle = "#00FF00";
+    ctx.fillStyle = "#00FF00";
+    ctx.font = Math.round(Math.max(12, w / 80)) + "px monospace";
+    for(let cnt=0;cnt<faces.length;cnt++){
+      let f = faces[cnt];
+      ctx.strokeRect(f.x, f.y, f.w, f.h);
+      let label = Math.round(f.w) + "px" + ((f.score != null)? (" " + f.score.toFixed(2)) : "");
+      ctx.fillText(label, f.x, f.y - 4);
+    }
+  }
+  return {faces: faces, ms: ms};
+}
+
+///////////////////////////////////////////////////////////////////////
+// カメラ
+
+async function startCamera(){
+  if(running) return;
+  let size = $camSize.value.split("x");
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({video: {width: {ideal: Number(size[0])}, height: {ideal: Number(size[1])}}, audio: false});
+  }catch(e){
+    alertStat("カメラを開けませんでした: " + e);
+    return;
+  }
+  video.srcObject = stream;
+  await video.play();
+  running = true;
+  $camStart.disabled = true;
+  $camStop.disabled = false;
+  $result.classList.add("hide");
+  loopPrev = performance.now();
+  loopCount = 0;
+  for(let key in engines){
+    engines[key].times = [];
+    if(engines[key].masker != null) engines[key].masker.reset();
+  }
+  requestAnimationFrame(loop);
+}
+
+function stopCamera(){
+  running = false;
+  if(stream != null){
+    for(let t of stream.getTracks()){
+      t.stop();
+    }
+    stream = null;
+  }
+  video.srcObject = null;
+  $camStart.disabled = false;
+  $camStop.disabled = true;
+}
+
+function alertStat(text){
+  for(let key in engines){
+    engines[key].stat.textContent = text;
+    engines[key].stat.classList.add("ng");
+  }
+}
+
+async function loop(){
+  if(!running) return;
+  if(busy || (video.videoWidth == 0)){
+    requestAnimationFrame(loop);
+    return;
+  }
+  let w = video.videoWidth;
+  let h = video.videoHeight;
+  if((frame.width != w) || (frame.height != h)){
+    frame.width = w;
+    frame.height = h;
+  }
+  frameCtx.drawImage(video, 0, 0, w, h);
+  await runEngine("chrome", frame, w, h, true);
+  await runEngine("mp", frame, w, h, true);
+  loopCount ++;
+  let now = performance.now();
+  if((now - loopPrev) >= 1000){
+    loopFps = (loopCount * 1000) / (now - loopPrev);
+    loopCount = 0;
+    loopPrev = now;
+  }
+  let extra = w + "x" + h + "   処理 " + loopFps.toFixed(1) + " 回/秒";
+  showStat("chrome", extra);
+  showStat("mp", extra);
+  requestAnimationFrame(loop);
+}
+
+///////////////////////////////////////////////////////////////////////
+// 画像ファイル
+
+// 読めなかったら null
+async function loadImage(file){
+  try{
+    return await createImageBitmap(file);
+  }catch(e){
+    console.error("image load failed: " + file.name + " " + e);
+    return null;
+  }
+}
+
+async function evalOne(key, source, w, h){
+  let times = [];
+  let last = null;
+  for(let cnt=0;cnt<IMAGE_RUNS;cnt++){
+    last = await runEngine(key, source, w, h, false);
+    if(last == null) return null;
+    if(cnt > 0) times.push(last.ms);
+  }
+  engines[key].times = times.slice();
+  showStat(key, w + "x" + h);
+  return {count: (last.faces != null)? last.faces.length : 0, ms: avg(times)};
+}
+
+async function evalFiles(files){
+  if(busy) return;
+  busy = true;
+  stopCamera();
+  $resultBody.replaceChildren();
+  $result.classList.remove("hide");
+  for(let cnt=0;cnt<files.length;cnt++){
+    let bmp = await loadImage(files[cnt]);
+    if(bmp == null) continue;
+    let w = bmp.width;
+    let h = bmp.height;
+    frame.width = w;
+    frame.height = h;
+    frameCtx.drawImage(bmp, 0, 0);
+    bmp.close();
+    let rc = await evalOne("chrome", frame, w, h);
+    let rm = await evalOne("mp", frame, w, h);
+    let tr = document.createElement("tr");
+    let cells = [
+      files[cnt].name,
+      w + "x" + h,
+      (rc != null)? rc.count : "-",
+      (rc != null)? rc.ms.toFixed(1) : "-",
+      (rm != null)? rm.count : "-",
+      (rm != null)? rm.ms.toFixed(1) : "-"
+    ];
+    for(let i=0;i<cells.length;i++){
+      let td = document.createElement("td");
+      td.textContent = cells[i];
+      tr.appendChild(td);
+    }
+    $resultBody.appendChild(tr);
+  }
+  busy = false;
+}
+
+///////////////////////////////////////////////////////////////////////
+// 操作
+
+$camStart.onclick = () => { startCamera(); };
+$camStop.onclick = () => { stopCamera(); };
+$files.onchange = () => {
+  if($files.files.length > 0) evalFiles(Array.from($files.files));
+};
+$apply.onclick = async () => {
+  if(busy) return;
+  busy = true;
+  await setupEngines();
+  busy = false;
+  if(!running && ($files.files.length > 0)) evalFiles(Array.from($files.files));
+};
+$shuffle.onclick = async () => {
+  for(let key in engines){
+    if(engines[key].masker != null) await engines[key].masker.shuffle();
+  }
+  if(!running && !busy && ($files.files.length > 0)) evalFiles(Array.from($files.files));
+};
+
+// 自動テスト用(コンソールや自動操作から画像を渡して評価する)
+window.faceTest = {
+  evalFiles: evalFiles,
+  engines: engines
+};
+
+await setupMaskers();
+await setupEngines();
+for(let key in engines){
+  if(engines[key].error == null) engines[key].stat.textContent = "準備できました";
+}
+</script>
+</body>
+</html>

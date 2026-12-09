@@ -10,6 +10,7 @@
   "author": "KDDI Technology",
   "license": "MIT",
   "dependencies": {
+    "@mediapipe/tasks-vision": "^0.10.35",
     "basic-auth": "^2.0.1",
     "cors": "^2.8.5",
     "date-utils": "^1.2.21",

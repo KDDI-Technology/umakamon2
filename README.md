@@ -29,6 +29,15 @@ npm start
 
 `localhost:3180/center/?fps` で開くと、Worker の描画フレームレートをコンソールに出します。
 
+## 顔検出の評価ページ
+
+`localhost:3180/center/facetest/` で、Chrome の FaceDetector と MediaPipe の FaceDetector を同じ映像・同じ画像で比べられます。
+顔は動物の顔（ゲストアプリのユーザー登録と同じジェネレータ）で隠して表示します。画像はブラウザの中だけで処理し、送信も保存もしません。
+
+- Chrome の FaceDetector は `chrome://flags/#enable-experimental-web-platform-features` を Enabled にすると使えます。
+- MediaPipe は npm の `@mediapipe/tasks-vision` をサーバーから配ります（`npm install` が必要）。モデルは `www/dependencies/mediapipe-models/` にあります。
+- 共通の処理は `www/center/ui/facemask.mjs` です。
+
 ## ライセンス
 
 MIT

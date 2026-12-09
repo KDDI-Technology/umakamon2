@@ -60,6 +60,8 @@ async function runExpressApp() {
   app.use(express.json({ extended: true , limit: '10mb'}));
   app.use(cors());
   app.use('/center',basicAuth,express.static('./www/center'));
+  // MediaPipe Tasks Vision(顔検出)。npm のパッケージをそのまま配る(wasm が大きいのでリポジトリには入れない)
+  app.use('/dependencies/mediapipe',express.static('./node_modules/@mediapipe/tasks-vision'));
   app.use('/',express.static('./www'));
 }
 
