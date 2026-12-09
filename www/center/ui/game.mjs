@@ -16,6 +16,7 @@ const COUNTDOWN_NUM_MS = 1000;     // 3 / 2 / 1 のそれぞれ
 const COUNTDOWN_START_MS = 1000;   // スタート！
 const PLAY_SEC = 30;               // プレイ時間
 const RESULT_LATCH_MS = 5000;      // 結果を必ず出しておく時間
+const RANKING_LATCH_MS = 3000;     // 結果のあと、ランキングを必ず出しておく時間
 const SERVER_TIMEOUT_MS = 3000;
 
 class game{
@@ -27,6 +28,7 @@ class game{
     this.playCounter = 0;
     this.onGameStatusChange = null; // this.status が変化するタイミングでfire
     this.closeWaiting = false;
+    this.rankLatched = false;   // ランキングを出しておく時間の最中
     this.socket = null;
     this.timers = [];
     this.voices = new Voices(this.atx);
@@ -74,6 +76,7 @@ class game{
     this.status = 0;
     this.score = 0;
     this.closeWaiting = false;
+    this.rankLatched = false;
     this.anim.hideCountDown();
     this.anim.hidePlaying();
     this.anim.hideResult();
@@ -158,7 +161,9 @@ class game{
   /////////////////////////////////////
   // Result
   /////////////////////////////////////
-  // 最終的な点数と順位を表示。RESULT_LATCH_MS の間は必ず出しておく
+  // 最終的な点数と順位を表示。RESULT_LATCH_MS の間は必ず出しておく。
+  // そのあと status 4(待機へ戻る操作待ち)になり、ランキングが出る。ランキングも RANKING_LATCH_MS の間は
+  // 必ず出しておき、終わったら {status: 4, rankingDone: true} を知らせる(録画はここまで)。
   async _startResult(){
     this.status = 3;
     this.voices.playTag(null, "whistle", 0.6);
@@ -168,11 +173,16 @@ class game{
     this._after(RESULT_LATCH_MS, () => {
       this.status = 4;
       this.voices.playTag(null, "owari", 0.8);
+      this.rankLatched = true;
       this._fire({status: this.status});
-      if(this.closeWaiting){
-        this.closeWaiting = false;
-        this.endSession();
-      }
+      this._after(RANKING_LATCH_MS, () => {
+        this.rankLatched = false;
+        this._fire({status: this.status, rankingDone: true});
+        if(this.closeWaiting){
+          this.closeWaiting = false;
+          this.endSession();
+        }
+      });
     });
     if(this.socket != null){
       try{
@@ -188,15 +198,15 @@ class game{
     this.anim.showResult(score, rank);
     this._fire({status: this.status, scores: scores});
   }
-  // 結果の表示を閉じて待機へ戻る。結果を出している最中(status 3)なら、出し終わってから閉じる
+  // 結果の表示を閉じて待機へ戻る。結果やランキングを必ず出しておく時間の最中なら、出し終わってから閉じる
   endSession(){
-    if(this.status == 4){
+    if((this.status == 4) && !this.rankLatched){
       this.status = 0;
       this.score = 0;
       this.closeWaiting = false;
       this.anim.hideResult();
       this._fire({status: this.status});
-    }else if(this.status == 3){
+    }else if((this.status == 3) || (this.status == 4)){
       this.closeWaiting = true;
     }
   }

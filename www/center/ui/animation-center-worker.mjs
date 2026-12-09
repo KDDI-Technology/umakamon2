@@ -115,6 +115,13 @@ let resScoreText = null;
 let resRankText = null;
 let resRNumText = null;
 
+// ランキング(もとは DOM。録画に入るように canvas の中で描く)
+let rankContainer = null;
+let rankCenterPanel = null;
+let rankGuestPanel = null;
+let rankGuestHeight = 0;
+let rankIcons = [];   // ゲストのアイコン(ImageBitmap)。描き直すときに閉じる
+
 ///////////////////////////////////////////////////////////////////////
 // 読み込み
 
@@ -181,7 +188,7 @@ async function init(data){
     preference: "webgl"
   });
 
-  // 重ねる順(下から): 背景画像 / 集中線 / 顔 / うんち / チキン / ゲスト / ゲームの表示
+  // 重ねる順(下から): 背景画像 / 集中線 / 顔 / うんち / チキン / ゲスト / ゲームの表示 / ランキング
   initBg();
   initBgLines();
   await initFaces();
@@ -191,6 +198,7 @@ async function init(data){
   initCountDown();
   initPlaying();
   initResult();
+  initRanking();
 
   fpsPrev = performance.now();
   app.ticker.maxFPS = MAX_FPS;
@@ -673,6 +681,128 @@ function hideResult(){
 }
 
 ///////////////////////////////////////////////////////////////////////
+// ランキング(画面の右。上に「得点トップ10」、下に「ゲスト過去30分トップ3」)
+// 大きさと色は、もとの DOM の表示(ui-ranking-center.mjs)に合わせてある
+
+const RANK_W = 300;          // パネルの幅
+const RANK_MARGIN = 10;      // 画面の右端からの余白
+const RANK_HEADER_H = 40;
+const RANK_ROW_H = 30;
+const RANK_BOTTOM_H = 20;
+const RANK_RADIUS = 20;
+const RANK_CENTER_TOP = 110;
+const RANK_GUEST_BOTTOM = 20;
+
+function makePlainText(str, size){
+  return new Text({
+    text: str,
+    style: {fontFamily: FONT_FAMILY, fontSize: size, fill: 0xffffff}
+  });
+}
+
+function initRanking(){
+  rankContainer = new Container();
+  rankContainer.visible = false;
+  rankCenterPanel = new Container();
+  rankGuestPanel = new Container();
+  rankContainer.addChild(rankCenterPanel);
+  rankContainer.addChild(rankGuestPanel);
+  app.stage.addChild(rankContainer);
+  buildRankPanel(rankCenterPanel, "得点トップ10", 0);
+  rankGuestHeight = buildRankPanel(rankGuestPanel, "ゲスト過去30分トップ3", 0);
+  layoutRanking();
+}
+
+function layoutRanking(){
+  let x = W - RANK_W - RANK_MARGIN;
+  rankCenterPanel.position.set(x, RANK_CENTER_TOP);
+  rankGuestPanel.position.set(x, H - RANK_GUEST_BOTTOM - rankGuestHeight);
+}
+
+function clearPanel(panel){
+  let old = panel.removeChildren();
+  for(let cnt=0;cnt<old.length;cnt++){
+    old[cnt].destroy({children: true});
+  }
+}
+
+// 見出し・行の地・下端を描く。行の中身は呼び出し側で足す。戻り値はパネルの高さ
+function buildRankPanel(panel, title, rows){
+  clearPanel(panel);
+  let g = new Graphics();
+  let r = RANK_RADIUS;
+  // 見出し(上の角だけ丸い)
+  g.moveTo(0, RANK_HEADER_H).lineTo(0, r).arc(r, r, r, Math.PI, Math.PI * 1.5)
+    .lineTo(RANK_W - r, 0).arc(RANK_W - r, r, r, Math.PI * 1.5, Math.PI * 2)
+    .lineTo(RANK_W, RANK_HEADER_H).closePath().fill({color: 0x000000, alpha: 0.5});
+  // 行
+  let bodyH = rows * RANK_ROW_H;
+  if(bodyH > 0){
+    g.rect(0, RANK_HEADER_H, RANK_W, bodyH).fill({color: 0x000080, alpha: 0.5});
+  }
+  // 下端(下の角だけ丸い)
+  let by = RANK_HEADER_H + bodyH;
+  g.moveTo(0, by).lineTo(RANK_W, by).arc(RANK_W - r, by, r, 0, Math.PI / 2)
+    .lineTo(r, by + r).arc(r, by, r, Math.PI / 2, Math.PI)
+    .closePath().fill({color: 0x000000, alpha: 0.5});
+  panel.addChild(g);
+  let t = makePlainText(title, 16);
+  t.anchor.set(0, 0.5);
+  t.position.set(10, RANK_HEADER_H / 2);
+  panel.addChild(t);
+  return RANK_HEADER_H + bodyH + RANK_BOTTOM_H;
+}
+
+function addRankCell(panel, str, x, row, alignRight){
+  let t = makePlainText(String(str), 16);
+  t.anchor.set(alignRight? 1 : 0, 0.5);
+  t.position.set(x, RANK_HEADER_H + (row * RANK_ROW_H) + (RANK_ROW_H / 2));
+  panel.addChild(t);
+  return t;
+}
+
+// rows = [{rank, time(表示用の文字列), score}]
+function setRankCenter(rows){
+  let list = rows || [];
+  buildRankPanel(rankCenterPanel, "得点トップ10", list.length);
+  for(let cnt=0;cnt<list.length;cnt++){
+    addRankCell(rankCenterPanel, list[cnt].rank, 10, cnt, false);
+    addRankCell(rankCenterPanel, list[cnt].time, 35, cnt, false);
+    addRankCell(rankCenterPanel, list[cnt].score, RANK_W - 10, cnt, true);
+  }
+}
+
+// rows = [{rank, name, score, icon(ImageBitmap か null)}]
+function setRankGuest(rows){
+  let list = rows || [];
+  rankGuestHeight = buildRankPanel(rankGuestPanel, "ゲスト過去30分トップ3", list.length);
+  let oldIcons = rankIcons;
+  rankIcons = [];
+  for(let cnt=0;cnt<list.length;cnt++){
+    let y = RANK_HEADER_H + (cnt * RANK_ROW_H) + (RANK_ROW_H / 2);
+    addRankCell(rankGuestPanel, list[cnt].rank, 10, cnt, false);
+    if(list[cnt].icon != null){
+      rankIcons.push(list[cnt].icon);
+      let spr = new Sprite(Texture.from(list[cnt].icon));
+      spr.anchor.set(0, 0.5);
+      spr.width = 20;
+      spr.height = 20;
+      spr.position.set(35, y);
+      rankGuestPanel.addChild(spr);
+    }
+    let name = addRankCell(rankGuestPanel, list[cnt].name, 60, cnt, false);
+    // 長い名前は得点に重ならないように縮める
+    let maxW = 160;
+    if(name.width > maxW) name.scale.set(maxW / name.width);
+    addRankCell(rankGuestPanel, list[cnt].score, RANK_W - 10, cnt, true);
+  }
+  for(let cnt=0;cnt<oldIcons.length;cnt++){
+    try{ oldIcons[cnt].close(); }catch(e){}
+  }
+  layoutRanking();
+}
+
+///////////////////////////////////////////////////////////////////////
 // Resize
 
 function resize(w, h){
@@ -694,6 +824,7 @@ function resize(w, h){
     countdownContainer.position.set(W / 2, H / 2);
     layoutPlaying();
     layoutResult();
+    layoutRanking();
   }, 50);
 }
 
@@ -725,6 +856,10 @@ function handle(data){
   case "playEnd": hidePlaying(); break;
   case "result": showResult(data.score, data.rank); break;
   case "resultEnd": hideResult(); break;
+  case "rankCenter": setRankCenter(data.rows); break;
+  case "rankGuest": setRankGuest(data.rows); break;
+  case "rankShow": rankContainer.visible = true; break;
+  case "rankHide": rankContainer.visible = false; break;
   default: break;
   }
 }

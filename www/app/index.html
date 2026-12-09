@@ -1,8 +1,8 @@
 <!doctype html>
 <!--
 index.html
-umakamon-app
-(c)2025 by KDDI Technology
+umakamon2 (ながさき うまかもん2) guest app
+(c)2026 by KDDI Technology
 -->
 <html lang="ja">
 <head>
@@ -497,8 +497,9 @@ await requestWakeLock();
 
 import animation from "./ui/animation-guest.mjs";
 
+// 描画は Web Worker(OffscreenCanvas)で行う。使えないブラウザでは絵だけ出ない
 const anim = new animation();
-anim.init($pixi_wrapper);
+await anim.init($pixi_wrapper);
 
 window.addEventListener('resize', ()=>{
   const width = $main.getBoundingClientRect().width;
@@ -512,7 +513,7 @@ const observer = new MutationObserver(() => {
   anim.resize(width, height);
 });
 observer.observe($main, {
-  attriblutes: true,
+  attributes: true,
   attributeFilter: ["style"]
 });
 

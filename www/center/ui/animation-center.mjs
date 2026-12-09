@@ -139,6 +139,21 @@ class animation{
   hidePlaying(){ this._post({type: "playEnd"}); }
   showResult(score, rank){ this._post({type: "result", score: score, rank: rank}); }
   hideResult(){ this._post({type: "resultEnd"}); }
+
+  // ランキング(ui-ranking-center.mjs から使う)
+  // rows = [{rank, time(表示用の文字列), score}]
+  setRankCenter(rows){ this._post({type: "rankCenter", rows: rows}); }
+  // rows = [{rank, name, score, icon(ImageBitmap か null)}]。icon は Worker へ渡す(こちらでは使えなくなる)
+  setRankGuest(rows){
+    if(this.worker == null) return;
+    let transfer = [];
+    for(let cnt=0;cnt<rows.length;cnt++){
+      if(rows[cnt].icon != null) transfer.push(rows[cnt].icon);
+    }
+    this.worker.postMessage({type: "rankGuest", rows: rows}, transfer);
+  }
+  showRanking(){ this._post({type: "rankShow"}); }
+  hideRanking(){ this._post({type: "rankHide"}); }
 }
 
 export default animation;

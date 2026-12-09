@@ -1,120 +1,16 @@
 // ui-ranking-center.mjs
-// umakamon app user ranking UI for center app
-// (C)2025 by KDDI Technology
-// Programmed by H.Kodama (D.F.Mac.@TripArts Music)
+// umakamon2 center app : user ranking
+// (C)2025-2026 by KDDI Technology
+// Programmed by H.Kodama (D.F.Mac.@TripArts Music) / Claude Code
+//
+// ランキング(得点トップ10 と ゲスト過去30分トップ3)のデータをサーバーから受けて、表示を指示する。
+// 表は canvas の中に描く(animation-center.mjs → Worker。録画に入るように DOM から移した)。
+// DOM に残しているのは、表示を切り替えるボタンだけ。
 
 import avatar from "/libs/animal-avatar-generator.esm.js";
 
 const html = `
 <style>
-#uiRankWrap{
-  position:absolute;
-  right:0px;
-  bottom:10px;
-  width:60px;
-  padding:10px;
-  display:flex;
-  flex-direction:column;
-  justify-content:flex-start;
-  color:white;
-  box-sizing:border-box;
-}
-#uiRankCenterWrap{
-  position:absolute;
-  right:0px;
-  top:100px;
-  width:60px;
-  padding:10px;
-  display:flex;
-  flex-direction:column;
-  justify-content:flex-start;
-  color:white;
-  box-sizing:border-box;
-}
-.uiRankHeader{
-  width:100%;
-  height:40px;
-  display:flex;
-  line-height:40px;
-  padding:0px 10px;
-  vertical-align:middle;
-  box-sizing:border-box;
-  border-radius:20px 20px 0px 0px;
-  background-color:rgba(0,0,0,0.5);
-}
-.uiRankBottom{
-  width:100%;
-  height:20px;
-  line-height:40px;
-  vertical-align:middle;
-  padding:0px 10px;
-  display:flex;
-  box-sizing:border-box;
-  border-radius:0px 0px 20px 20px;
-  background-color:rgba(0,0,0,0.5);
-}
-.uiRankBody{
-  padding:0px 0px;
-  width:100%;
-  box-sizing:border-box;
-}
-#uiRankHeaderTitle{
-  width:100%;
-}
-#uiRankUpdateTicker{
-  position:absolute;
-  top:20px;
-  right:20px;
-  width:20px;
-  height:20px;
-  vertical-align:middle;
-  line-height:20px;
-  text-align:center;
-  color:red;
-  background-color:yellow;
-  border-radius:10px;
-}
-.uiRankRowWrap{
-  display:flex;
-  width:100%;
-  height:30px;
-  padding:5px 10px;
-  background-color:rgba(0,0,128,0.5);
-  align-items: center;
-  box-sizing:border-box;
-}
-.uiRankRowTop{
-  padding-top:10px!important;
-}
-.uiRankRowBottom{
-  padding-bottom:10px!important;
-}
-.uiRankIcon{
-  height:20px;
-  width:20px;
-  margin-right:5px;
-}
-.uiRankName{
-  height:20px;
-  width:160px;
-  margin-right:5px;
-  line-height:20px;
-  font-size:16px;
-  vertical-align:middle;
-}
-.uiRankTime{
-  height:20px;
-  width:180px;
-  margin-right:5px;
-  line-height:20px;
-  font-size:16px;
-  vertical-align:middle;
-}
-.uiRankScore{
-  height:20px;
-  width:100px;
-  text-align:right;
-}
 #uiRankToggle{
   position:absolute;
   top:10px;
@@ -129,93 +25,28 @@ const html = `
   background-size:contain;
   border-radius:5px;
 }
-.hide{
-  display:none!important;
-}
-.RkShow{
-  width:320px!important;
-  min-height:80px!important; 
-}
-.uiRankRank{
-  width:20px;
-  height:20px;
-  text-align:center;
-  margin-right:5px;
-  line-height:20px;
-  font-size:16px;
-  vertical-align:middle;
-}
-#myRank{
-  padding:0px 10px;
-  height:20px;
-  margin:10px;
-  line-height:20px;
-  vertical-align:middle;
-  display:inline-box;
-  border-radius:10px;
-  text-align:center;
-  background-color:pink;
-  color:black;
-}
 </style>
 <slot></slot>
-<div id="uiRankCenterWrap" class="hide">
-  <div class="uiRankHeader">
-    <div id="uiRankCenterHeaderTitle">得点トップ10</div>
-    <div id="uiRankCenterUpdateTicker" class="hide"></div>
-  </div>
-  <div class="uiRankBody"></div>
-  <div class="uiRankBottom"></div>
-</div>
-<div id="uiRankWrap" class="hide">
-  <div class="uiRankHeader">
-    <div id="uiRankHeaderTitle">ゲスト過去30分トップ3</div>
-    <div id="uiRankUpdateTicker" class="hide"></div>
-  </div>
-  <div class="uiRankBody"></div>
-  <div class="uiRankBottom"></div>
-</div>
 <div id="uiRankToggle"></div>
 `;
 
-const htmlRow = `
-  <div class="uiRankRowWrap">
-    <div class="uiRankRank"></div>
-    <div class="uiRankIcon"></div>
-    <div class="uiRankName"></div>
-    <div class="uiRankScore"></div>
-  </div>
-`;
-
-const centerRow = `
-  <div class="uiRankRowWrap">
-    <div class="uiRankRank"></div>
-    <div class="uiRankTime"></div>
-    <div class="uiRankScore"></div>
-  </div>
-`;
-
-const TICKER_TIME = 1000; // update ticker timer 
+const CENTER_ROWS = 10;
+const GUEST_ROWS = 3;
+const ICON_PX = 40;   // アイコンの画素数(表示は 20px。拡大に備えて2倍で作る)
 
 class uiRankingCenter{
-  constructor(dom,socket){
+  // dom: ボタンを置く要素 / socket: サーバーとの接続 / anim: animation-center.mjs
+  constructor(dom,socket,anim){
     this.dom = dom;
     this.shadow = this.dom.attachShadow({ mode: "open" });
     this.socket = socket;
+    this.anim = anim;
     this.status = "hide";
-    this.updateTimer = null;
-    this.template = null;
+    this.guestSeq = 0;
   }
   async init(){
     this.shadow.appendChild(this.#makeDomFromTemplate(html));
-    this.$main = this.shadow.querySelector("#uiRankWrap");
-    this.$body = this.$main.querySelector(".uiRankBody");
-    this.$ticker = this.$main.querySelector("#uiRankUpdateTicker");
     this.$toggle = this.shadow.querySelector("#uiRankToggle");
-    this.$cMain = this.shadow.querySelector("#uiRankCenterWrap");
-    this.$cBody = this.$cMain.querySelector(".uiRankBody");
-    this.$cTicker = this.$cMain.querySelector("#uiRankCenterUpdateTicker");
-
     this.$toggle.onclick = () => {
       if(this.status == "hide"){
         this.show();
@@ -233,17 +64,11 @@ class uiRankingCenter{
     this.$toggle.click();
   }
   hide(){
-    this.$main.classList.add("hide");
-    this.$cMain.classList.add("hide");
-    this.$main.classList.remove("RkShow");
-    this.$cMain.classList.remove("RkShow");
+    this.anim.hideRanking();
     this.status = "hide";
   }
   show(){
-    this.$main.classList.remove("hide");
-    this.$cMain.classList.remove("hide");
-    this.$main.classList.add("RkShow");
-    this.$cMain.classList.add("RkShow");
+    this.anim.showRanking();
     this.status = "show";
   }
   updateCenterScores(scores){
@@ -251,84 +76,46 @@ class uiRankingCenter{
   }
   async #updateRanking(){
     const ranking = await this.#getRanking();
-    this.#updateView(ranking);
+    await this.#updateView(ranking);
   }
   async #updateCenterScores(){
     const scores = await this.#getCenterScores();
     this.#updateCenterView(scores);
   }
-  #updateView(ranking){
-//    console.log("_updateView()");
-//    console.dir(ranking);
-    const fragment = new DocumentFragment();
-    this.#startUpdateTicker("guest");
-    if(ranking != null){
-      const rankNum = (ranking.users.length > 3)? 3 : ranking.users.length;
-      for(let cnt=0;cnt<rankNum;cnt ++){
-        const rank = cnt+1;
-        const icon = ranking.users[cnt].icon;
-        const name = ranking.users[cnt].name;
-        const score = ranking.users[cnt].score;
-        const $row = this.#makeRowDom(rank,icon,name,score);
-        if(cnt==0){
-          $row.children[0].classList.add("uiRankRowTop");
-        }
-        if(cnt==(rankNum-1)){
-          $row.children[0].classList.add("uiRankRowBottom");
-        }
-        fragment.appendChild($row);
-      }
-      this.$body.replaceChildren(fragment);
+  async #updateView(ranking){
+    if((ranking == null)||(ranking.users == undefined)){
+      return;
     }
-  }
-  #makeRowDom(rank,icon,name,score){
-    const svg = this.#genIcon(icon);
-    const $row = this.#makeDomFromTemplate(htmlRow);
-    const $rank = $row.querySelector(".uiRankRank");
-    const $icon = $row.querySelector(".uiRankIcon");
-    const $name = $row.querySelector(".uiRankName");
-    const $score = $row.querySelector(".uiRankScore");
-    $icon.innerHTML = svg;
-    const $svg = $icon.children[0];
-    $svg.style.width = "20px";
-    $svg.style.height = "20px";
-    $rank.innerHTML = rank;
-    $name.innerHTML = name;
-    $score.innerHTML = score;
-    return $row;
+    // アイコンを画像にするのを待つ間に次の更新が来たら、古いほうは捨てる
+    this.guestSeq ++;
+    const seq = this.guestSeq;
+    const num = (ranking.users.length > GUEST_ROWS)? GUEST_ROWS : ranking.users.length;
+    const rows = [];
+    for(let cnt=0;cnt<num;cnt ++){
+      const user = ranking.users[cnt];
+      const icon = await this.#genIcon(user.icon);
+      rows.push({rank:cnt+1, name:String((user.name != undefined)? user.name : ""), score:user.score, icon:icon});
+    }
+    if(seq != this.guestSeq){
+      for(let cnt=0;cnt<rows.length;cnt++){
+        if(rows[cnt].icon != null){
+          rows[cnt].icon.close();
+        }
+      }
+      return;
+    }
+    this.anim.setRankGuest(rows);
   }
   #updateCenterView(scores){
-    console.log("#updateCenterView()");
-    console.dir(scores);
-    const fragment = new DocumentFragment();
-    this.#startUpdateTicker("center");
-    if(scores != null){
-      const num = (scores.length > 10)? 10 : scores.length;
-      for(let cnt=0;cnt<num;cnt ++){
-        const rank = cnt+1;
-        const time = scores[cnt].time;
-        const score = scores[cnt].score;
-        const $row = this.#makeCenterRowDom(rank,time,score);
-        if(cnt==0){
-          $row.children[0].classList.add("uiRankRowTop");
-        }
-        if(cnt==(num-1)){
-          $row.children[0].classList.add("uiRankRowBottom");
-        }
-        fragment.appendChild($row);
-      }
-      this.$cBody.replaceChildren(fragment);
+    if(scores == null){
+      return;
     }
-  }
-  #makeCenterRowDom(rank,time,score){
-    const $row = this.#makeDomFromTemplate(centerRow);
-    const $rank = $row.querySelector(".uiRankRank");
-    const $time = $row.querySelector(".uiRankTime");
-    const $score = $row.querySelector(".uiRankScore");
-    $rank.innerHTML = rank;
-    $time.innerHTML = this.#formatDate(time);
-    $score.innerHTML = score;
-    return $row;
+    const num = (scores.length > CENTER_ROWS)? CENTER_ROWS : scores.length;
+    const rows = [];
+    for(let cnt=0;cnt<num;cnt ++){
+      rows.push({rank:cnt+1, time:this.#formatDate(scores[cnt].time), score:scores[cnt].score});
+    }
+    this.anim.setRankCenter(rows);
   }
   #makeDomFromTemplate(template) {
     const t = document.createElement('template');
@@ -353,21 +140,27 @@ class uiRankingCenter{
       return null;
     }
   }
-
-  #genIcon(str){
-    const svg = avatar(str, { size: 128, backgroundColors: ['transparent'] ,blackout:false});
-    return svg;
-  }
-  #startUpdateTicker(type){
-    let $dom = (type == "guest")? this.$ticker : this.$cTicker;
-    $dom.classList.remove("hide");
-    if(this.updateTimer != null){
-      clearTimeout(this.updateTimer);
-      this.updateTimer = null;
+  // 動物の顔(SVG)を画像にする(Worker では SVG を画像にできないので、ここで作って渡す)。失敗したら null
+  async #genIcon(str){
+    if(str == null){
+      return null;
     }
-    this.updateTimer = setTimeout(()=>{
-      $dom.classList.add("hide");
-    },TICKER_TIME);
+    const svg = avatar(str, { size: 128, backgroundColors: ['transparent'] ,blackout:false});
+    const url = URL.createObjectURL(new Blob([svg], {type: "image/svg+xml"}));
+    try{
+      const img = new Image();
+      await new Promise((resolve,reject)=>{
+        img.onload = resolve;
+        img.onerror = reject;
+        img.src = url;
+      });
+      return await createImageBitmap(img, {resizeWidth: ICON_PX, resizeHeight: ICON_PX});
+    }catch(err){
+      console.error("uiRanking.#genIcon() failed = "+err);
+      return null;
+    }finally{
+      URL.revokeObjectURL(url);
+    }
   }
   #formatDate(ms){
     const d = new Date(ms);

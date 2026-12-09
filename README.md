@@ -17,14 +17,16 @@ npm start
 - `localhost:3180/center` : 展示用のフィジカル Web アプリ
 - `localhost:3180/app` : スマホ向けのゲストアプリ
 
-## 構成（center の描画）
+## 構成（描画）
 
-描画は Web Worker 上の OffscreenCanvas（Pixi.js v8）で行います。
+描画は center・guest とも Web Worker 上の OffscreenCanvas（Pixi.js v8）で行います。
 
 - `www/center/ui/animation-center.mjs` : メインスレッド側のプロキシ（canvas を作って Worker へ渡す）
 - `www/center/ui/animation-center-worker.mjs` : Worker 側の描画
 - `www/center/ui/game.mjs` : ゲームの進行（状態・得点・時間・声）。メインスレッド
 - `www/center/ui/chicken.mjs` : チキンコントローラー（Web MIDI）。メインスレッド
+- `www/center/ui/ui-ranking-center.mjs` : ランキングのデータ取得。表は canvas の中に描きます（録画に入るように）
+- `www/app/ui/animation-guest.mjs` / `animation-guest-worker.mjs` : guest のプロキシと Worker 側の描画
 - `www/dependencies/` : 外部からコピーしたファイル
 
 `localhost:3180/center/?fps` で開くと、Worker の描画フレームレートをコンソールに出します。

@@ -763,7 +763,7 @@ socket.on("clients", (num)=>{
 ///////////////////////////////////////////////////////////////////////
 // Ranking UI
 import uiRank from "./ui/ui-ranking-center.mjs";
-const uirank = new uiRank($main,socket,"master");
+const uirank = new uiRank($main,socket,anim);
 await uirank.init();
 
 ///////////////////////////////////////////////////////////////////////
@@ -879,13 +879,21 @@ function fire(score,index){
   }
 }
 
+// 待機中なら背景を入れ替える。結果を出しているときは閉じる(閉じ終わったところで背景を入れ替える。
+// 結果やランキングを必ず出しておく時間の最中は、録画に入る絵を変えないように、終わるまで待つ)
 async function resetGame(){
-  game.endSession();
-  await imgLoader.load();
+  if(game.getStatus() == 0){
+    await imgLoader.load();
+  }else{
+    game.endSession();
+  }
 }
 
 function onGameStatusChange(e){
   switch(e.status){
+  case 0:
+    imgLoader.load();
+    break;
   case 1:
     uirank.hide();
     break;    
@@ -893,7 +901,9 @@ function onGameStatusChange(e){
     uirank.updateCenterScores(e.scores);
     break;    
   case 4:
-    uirank.show();
+    if(!e.rankingDone){
+      uirank.show();
+    }
     break;
   default:
     break;
