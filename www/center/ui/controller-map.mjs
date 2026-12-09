@@ -11,7 +11,8 @@ const controllerMap = {
   gamepad: "nagasaki",   // USBゲームパッド
   onebtn: "nagasaki",    // 1ボタンMIDIコントローラー
   key0: "nagasaki",      // キーボードの 0(テスト発火)
-  key2: "sushi"          // キーボードの 2(寿司のテスト発火)
+  key2: "sushi",         // キーボードの 2(寿司のテスト発火)
+  key9: "sushi"          // キーボードの 9(同上)
 };
 
 // カステラ(スポンジ)コントローラー。2台を使い分ける(1台目 = 長崎の食べもの / 2台目 = 寿司)。
