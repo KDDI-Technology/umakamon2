@@ -835,10 +835,11 @@ game.setOnGameStatusChange(onGameStatusChange);
 import Bgm from "./ui/bgm.mjs";
 const bgm = new Bgm();
 await bgm.init();
+if(new URLSearchParams(location.search).has("bgm")) window.bgmDebug = bgm; // 確認用
 bgm.setOnPrepared((info)=>{
   console.log("bgm: "+((info.error != null)? ("NG "+info.error) : (info.genre+" bpm="+info.bpm+" "+info.ending))
     +" camera="+info.camera+" effects="+info.effects.join("+")
-    +" image="+info.imageMs+"ms song="+info.songMs+"ms preload="+info.preloadMs+"ms ("+info.preloaded+"/"+info.urls+")");
+    +" image="+info.imageMs+"ms song="+info.songMs+"ms ready="+info.readyMs+"ms");
   // ?bgm で開くと、曲のもとにした 64x64 の画像を左上に出す(確認用)
   if(new URLSearchParams(location.search).has("bgm")){
     let $c = document.querySelector("#bgmDebug");
@@ -930,7 +931,12 @@ async function resetGame(){
 
 function onGameStatusChange(e){
   switch(e.status){
+  case 2:
+    // プレイ開始: 用意できていれば BGM を鳴らす(30秒で自分で止まる)
+    console.log("bgm: play "+bgm.play());
+    break;
   case 0:
+    bgm.stop();
     imgLoader.load();
     break;
   case 1:

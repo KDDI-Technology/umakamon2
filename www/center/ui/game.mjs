@@ -128,7 +128,6 @@ class game{
     this.status = 2;
     this.score = 0;
     this.playCounter = PLAY_SEC;
-    this.voices.playTag(null, "whistle2", 0.6);
     this.anim.showPlaying(this.playCounter);
     this._fire({status: this.status});
     // 1秒ごとの刻みは、開始時刻からの絶対時刻で予約する(遅れが積もらないように)
@@ -138,7 +137,7 @@ class game{
   }
   _onPlaySecond(){
     if(this.status != 2) return;
-    this.voices.playTag(null, "whistle2", 0.6);
+    // 1秒ごとの笛は鳴らさない(BGM と重なるため、やめた)
     this.playCounter --;
     this.anim.setPlayTime(this.playCounter);
     if(this.playCounter <= 0){

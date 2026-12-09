@@ -6,22 +6,23 @@
 // スタートを押した瞬間に prepare() を呼ぶと、カウントダウン(3, 2, 1, スタート！)の間に
 //   1. カメラから 64x64 の画像を作る(bgm-image.mjs)
 //   2. 曲を作るサーバー(rg-lite)へ送って、30秒の曲データを受け取る
-//   3. 曲が使うサンプル(ドラムなど)を先に読んでおく
-// までを済ませる。間に合わなかった・失敗したときは song が null のまま(BGM 無しで進む)。
-// 曲データを鳴らす処理は、まだここには無い。
+//   3. 曲を鳴らす用意をする(サンプルの読み込みと音源の用意。bgm-player.mjs)
+// までを済ませる。play() で鳴らし始め、曲の終わり(30秒)で自分で止まる。
+// 間に合わなかった・失敗したときは、BGM 無しで進む。
 //
 // サーバーの場所: 既定は http://localhost:3190。URL の ?rglite=<URL> で変えられる。
 
 import BgmImage from "./bgm-image.mjs";
+import BgmPlayer from "./bgm-player.mjs";
 
 const DEB = false;
 
 const DEFAULT_SERVER = "http://localhost:3190";
 const REQUEST_TIMEOUT_MS = 3000;   // 曲データを待つ時間
-const PRELOAD_TIMEOUT_MS = 3500;   // サンプルの先読みを待つ時間(prepare の開始から)
 
 class bgm{
   constructor(server){
+    this.player = new BgmPlayer();
     let q = new URLSearchParams(location.search).get("rglite");
     this.server = ((server != undefined)? server : ((q != null)? q : DEFAULT_SERVER)).replace(/\/$/, "");
     this.image = new BgmImage();
@@ -32,6 +33,7 @@ class bgm{
   }
   async init(){
     let camera = await this.image.init();
+    this.player.warm();   // 最初の曲のぶんを先に作っておく(待たない)
     if(DEB) console.log("bgm.init() camera=" + camera + " server=" + this.server);
     return camera;
   }
@@ -44,7 +46,7 @@ class bgm{
     let t0 = performance.now();
     this.song = null;
     let shot = this.image.capture();
-    let info = { camera: shot.camera, effects: shot.effects, rgba: shot.rgba, imageMs: Math.round(performance.now() - t0), songMs: null, preloadMs: null, preloaded: 0, urls: 0, genre: null, bpm: null, ending: null, error: null };
+    let info = { camera: shot.camera, effects: shot.effects, rgba: shot.rgba, imageMs: Math.round(performance.now() - t0), songMs: null, readyMs: null, ready: false, genre: null, bpm: null, ending: null, error: null };
     this.info = info;
     let song = await this._request(shot.rgba);
     if(my != this.seq) return null;   // 次の prepare() が始まっていたら捨てる
@@ -59,18 +61,23 @@ class bgm{
     info.bpm = m.bpm;
     info.ending = (m.lite != undefined)? m.lite.ending : null;
     this.song = song;
-    let urls = this._urls(song.rtm.sounds);
-    info.urls = urls.length;
-    info.preloaded = await this._preload(urls, PRELOAD_TIMEOUT_MS - (performance.now() - t0));
-    info.preloadMs = Math.round(performance.now() - t0);
+    info.ready = await this.player.load(song);
+    if(my != this.seq) return null;
+    info.readyMs = Math.round(performance.now() - t0);
+    if(!info.ready) info.error = "曲を鳴らす用意ができない";
     if(DEB) console.log("bgm.prepare() " + JSON.stringify(info, (k, v) => (k == "rgba")? undefined : v));
     if((my == this.seq)&&(this.onPrepared != null)) this.onPrepared(info);
     return song;
   }
-  // 用意した曲を捨てる(ゲームを打ち切ったとき)
-  clear(){
+  // 用意した曲を鳴らし始める。鳴らせたら true(用意が間に合っていなければ false)
+  play(){
+    return this.player.play();
+  }
+  // 止めて、用意した曲を捨てる(ゲームを打ち切ったとき)
+  stop(){
     this.seq ++;
     this.song = null;
+    this.player.stop();
   }
   async _request(rgba){
     let ctrl = new AbortController();
@@ -87,40 +94,6 @@ class bgm{
     }finally{
       clearTimeout(timer);
     }
-  }
-  _urls(sounds){
-    let list = [];
-    let add = (arr) => {
-      if(!Array.isArray(arr)) return;
-      for(let cnt=0;cnt<arr.length;cnt++){
-        if((typeof arr[cnt] == "string")&&(list.indexOf(arr[cnt]) < 0)) list.push(arr[cnt]);
-      }
-    };
-    if((sounds != undefined)&&(sounds.drums != undefined)){
-      add(sounds.drums.hat);
-      add(sounds.drums.kicks);
-      add(sounds.drums.snares);
-      add(sounds.drums.others);
-    }
-    if(sounds != undefined) add(sounds.efx);
-    return list;
-  }
-  // サンプルを先に読んでおく(ブラウザーのキャッシュに入れる)。時間内に読めた数を返す
-  async _preload(urls, ms){
-    let done = 0;
-    let all = Promise.all(urls.map(async (u) => {
-      try{
-        let res = await fetch(u);
-        if(res.ok){
-          await res.arrayBuffer();
-          done ++;
-        }
-      }catch(e){
-        // 読めなくても進む
-      }
-    }));
-    await Promise.race([all, new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)))]);
-    return done;
   }
 }
 

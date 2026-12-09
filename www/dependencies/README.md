@@ -5,6 +5,7 @@
 | ファイル | 出どころ | ライセンス・著作権 |
 | --- | --- | --- |
 | `pixi-v8-webworker.min.mjs` | [PixiJS](https://pixijs.com) v8.6.6 の Web Worker 用ビルド（無改変） | MIT License (PixiJS) |
+| `rg/audios/` `rg/deps/` | RG（TripArts Music、`ommf2024/2026/libs/`）の player と、それが読み込む音源・worklet・wasm（先頭の 2 行のコメントだけ追加。それ以外は無改変） | (C)2026 D.F.Mac. @TripArts Music |
 
 RG（TripArts Music）からコピーしたファイルを置く場合は、ファイルの先頭に `(C)2026 D.F.Mac. @TripArts Music` と記載します。
 

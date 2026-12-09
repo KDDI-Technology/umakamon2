@@ -30,7 +30,9 @@ npm start
 - `www/center/ui/controller-map.mjs` : 入力（コントローラー）ごとに、出す絵のセット（長崎の食べもの / 寿司）を決める表
 - `www/wav/sushi/` : 寿司セットの音（RG の音素材からコピーした 32 音。一覧は `sounds.json`）
 - `www/center/soundtest/` : 寿司セットの音の聞き比べページ
-- `www/center/ui/bgm.mjs` / `bgm-image.mjs` : ゲーム開始の瞬間のカメラの映像から 64x64 の画像を作り、カウントダウンの間に曲を作るサーバー（rg-lite。既定 `http://localhost:3190`、`?rglite=<URL>` で変更）から曲データを受け取る。`?bgm` で開くと、もとにした画像を画面に出す
+- `www/center/ui/bgm.mjs` / `bgm-image.mjs` / `bgm-player.mjs` : BGM。ゲーム開始の瞬間のカメラの映像から 64x64 の画像を作り、カウントダウンの間に曲を作るサーバー（rg-lite。既定 `http://localhost:3190`、`?rglite=<URL>` で変更）から曲データを受け取って、プレイ開始から 30 秒鳴らす。rg-lite が動いていないときは BGM 無しで進む。`?bgm` で開くと、もとにした画像を画面に出す
+- `www/dependencies/rg/` : RG（TripArts Music）の player 一式のコピー。BGM を鳴らすのに使う
+- `www/pusher/wav/colab` : RG の player が読む場所。`www/wav/colab` へのシンボリックリンク
 - `www/dependencies/` : 外部からコピーしたファイル
 
 `localhost:3180/center/?fps` で開くと、Worker の描画フレームレートをコンソールに出します。
