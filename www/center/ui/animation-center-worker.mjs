@@ -162,6 +162,9 @@ let resultContainer = null;
 let resScoreText = null;
 let resRankText = null;
 let resRNumText = null;
+let resRankTail = null;
+let resRankRow = null;
+const RES_RANK_GAP = 24;      // 「あなたの順位は」と順位、順位と「位です。」の間(px)
 
 // ランキング(もとは DOM。録画に入るように canvas の中で描く)
 let rankContainer = null;
@@ -808,14 +811,20 @@ function updatePlaying(ms, k){
 function initResult(){
   resScoreText = makeText(" pt", 180, 0xFF0000, 8);
   resScoreText.anchor.set(0.5);
-  resRankText = makeText("あなたの順位は　　位です。", 80, 0x003366, 6);
-  resRankText.anchor.set(0.5);
+  // 「あなたの順位は」「(順位)」「位です。」を横に並べる。順位の桁数に合わせて、並べ直す(layoutRank)
+  resRankText = makeText("あなたの順位は", 80, 0x003366, 6);
+  resRankText.anchor.set(0, 0.5);
   resRNumText = makeText("0", 140, 0x0000FF, 8);
-  resRNumText.anchor.set(0.5);
+  resRNumText.anchor.set(0, 0.5);
+  resRankTail = makeText("位です。", 80, 0x003366, 6);
+  resRankTail.anchor.set(0, 0.5);
+  resRankRow = new Container();
+  resRankRow.addChild(resRankText);
+  resRankRow.addChild(resRNumText);
+  resRankRow.addChild(resRankTail);
   resultContainer = new Container();
   resultContainer.addChild(resScoreText);
-  resultContainer.addChild(resRankText);
-  resultContainer.addChild(resRNumText);
+  resultContainer.addChild(resRankRow);
   resultContainer.visible = false;
   app.stage.addChild(resultContainer);
   layoutResult();
@@ -823,17 +832,33 @@ function initResult(){
 
 function layoutResult(){
   resultContainer.position.set(W / 2, H / 2);
-  resRankText.position.set(0, H / 4);
-  resRNumText.position.set(120, H / 4);
+  layoutRank();
+}
+
+// 順位の行を、文字の幅を測って左から並べ、全体を画面の中央に置く。画面の幅に収まらなければ縮める
+function layoutRank(){
+  resRankRow.scale.set(1);
+  let x = 0;
+  resRankText.position.set(x, 0);
+  x += resRankText.width + RES_RANK_GAP;
+  resRNumText.position.set(x, 0);
+  x += resRNumText.width + RES_RANK_GAP;
+  resRankTail.position.set(x, 0);
+  x += resRankTail.width;
+  let scale = Math.min(1, (W * 0.94) / Math.max(1, x));
+  resRankRow.scale.set(scale);
+  resRankRow.position.set(-(x * scale) / 2, H / 4);
 }
 
 // rank が無い(サーバーから順位を取れなかった)ときは、得点だけ出す
 function showResult(score, rank){
   resScoreText.text = score + " pt";
   let hasRank = (rank != null);
-  if(hasRank) resRNumText.text = String(rank);
-  resRankText.visible = hasRank;
-  resRNumText.visible = hasRank;
+  if(hasRank){
+    resRNumText.text = String(rank);
+    layoutRank();
+  }
+  resRankRow.visible = hasRank;
   resultContainer.visible = true;
 }
 
