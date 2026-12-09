@@ -77,6 +77,10 @@ class bgm{
   play(){
     return this.player.play();
   }
+  // いまから次の16分音符までの秒数(叩いた音を曲に合わせるため)。曲が鳴っていなければ null
+  nextStepIn(){
+    return this.player.nextStepIn();
+  }
   // 止めて、用意した曲を捨てる(ゲームを打ち切ったとき)
   stop(){
     this.seq ++;

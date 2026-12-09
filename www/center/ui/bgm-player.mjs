@@ -20,6 +20,7 @@ const MIX = { cans: 0, arp: 0.6, bass: 1.0, drums: 1.3, chord: 0.8, ambient: 0, 
 const MUTE = { cans: true, ambient: true, lead: true };
 const SYNTH_WAIT_MS = 2000; // 音源(wasm)の用意を待つ上限
 const TAIL_MS = 300;        // 曲の最後の音を鳴らしてから止めるまで
+const QUANT_MIN_SEC = 0.005; // クオンタイズ: これより近い16分音符には合わせず、その次へ回す
 const REMAKE_MS = 3000;     // 止めてから、次の player を作り直すまで(余韻が消えるのを待つ)
 
 class bgmPlayer{
@@ -132,6 +133,27 @@ class bgmPlayer{
     this.playing = true;
     if((this.onPlay != null)&&(p.masterTrack != null)&&(p.masterTrack.analyserNode != null)) this.onPlay(p.masterTrack.analyserNode);
     return true;
+  }
+  // いまから次の16分音符までの秒数。曲が鳴っていなければ null。
+  // RG の player は、叩いた音を「次の16分音符」で鳴らす(setColabTrigger)。ここでは同じ拍の位置を
+  // player のスケジューラの値から求めて、ゲームの側の音をその時刻に予約できるようにする。
+  // スウィング(16分の裏拍の遅れ)も player と同じ量だけ足す。
+  nextStepIn(){
+    let p = this.p;
+    if(!this.playing || (p == null)) return null;
+    let iv = p.timeIntvl;
+    let next = p._schedNextTime;   // 次に予約する16分音符の時刻(player の context の秒)。その番号は p.cnt
+    if(!(iv > 0) || (next == null) || p._schedHold || (p.nowSeqIdx == null)) return null;
+    let len = p.s[p.nowSeqIdx].seq.length;
+    let now = p.context.currentTime + QUANT_MIN_SEC;
+    let at = (k) => {
+      let step = (((p.cnt + k) % len) + len) % len;
+      return next + (k * iv) + ((((step % 2) == 1) && (p.swing > 0))? (p.swing * iv) : 0);
+    };
+    let k = 0;
+    while((k > -16) && (at(k - 1) >= now)) k --;   // 予約済みの拍のうち、まだ来ていないいちばん近いもの
+    while((k < 16) && (at(k) < now)) k ++;
+    return Math.max(0, at(k) - p.context.currentTime);
   }
   // 止める(鳴らす前でも、読み込みの途中でもよい)。次の曲のために player を作り直す
   stop(){

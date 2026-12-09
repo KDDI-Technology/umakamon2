@@ -87,6 +87,12 @@ class colabPlayer{
       this.cans.play(index%8);
     }
   }
+  // 缶だけ叩く(缶の出力が入のとき)
+  playCanOnly(index){
+    if(this.canMode){
+      this.cans.play(index%8);
+    }
+  }
   playSoundOnly(at,index,_velocity){
     if(DEB) console.log("colabPlayer.playSoundOnly() at="+at+" index="+index+" vel="+_velocity);
     this.context.resume();

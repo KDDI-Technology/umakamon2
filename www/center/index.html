@@ -517,6 +517,25 @@ const ANIM_TIME = 1000;
 import controllerMap, {spongeSet} from "./ui/controller-map.mjs";
 
 // set: 絵のセット。省くと長崎の食べもの
+// 叩いた音を鳴らす。BGM が鳴っている間は、次の16分音符に合わせて鳴らす(クオンタイズ)。
+// withCan: 缶も叩く(缶の出力が入のとき)。缶も同じ時刻に合わせる
+let hitQuant = null;   // () => 次の16分音符までの秒数 / null。BGM の準備ができたら入る
+function playHit(player,index,withCan){
+  let sec = (hitQuant != null)? hitQuant() : null;
+  if(sec == null){
+    if(withCan){
+      player.play(null,index,1);
+    }else{
+      player.playSoundOnly(null,index,1);
+    }
+    return;
+  }
+  player.playSoundOnly(ac.currentTime + sec,index,1);
+  if(withCan){
+    setTimeout(()=>{ player.playCanOnly(index); }, sec * 1000);
+  }
+}
+
 function startAnim(_index,mode,set){
   if(animTimer != null){
     clearTimeout(animTimer);
@@ -525,11 +544,7 @@ function startAnim(_index,mode,set){
   // 寿司セットは寿司の音(32音)から、それ以外はいまの音(16音)から、無作為に 1 つ鳴らす
   let player = ((set == "sushi") && (sushiSmp.length > 0))? sushiSmp : smp2;
   let sindex = Math.floor(Math.random() * ((player === sushiSmp)? sushiSmp.length : 16));
-  if(mode != undefined){
-    player.playSoundOnly(null,sindex,1);
-  }else{
-    player.play(null,sindex,1);
-  }
+  playHit(player,sindex,(mode == undefined));
   anim.startBgLines();
   anim.addFace(_index,set);
   animTimer = setTimeout((e)=>{
@@ -545,11 +560,7 @@ function startKuso(_index,mode,set){
     anim.removeKuso();
   }
   let sindex = Math.floor(Math.random() * 3);
-  if(mode != undefined){
-    efx.playSoundOnly(null,sindex,1);
-  }else{
-    efx.play(null,sindex,1);
-  }
+  playHit(efx,sindex,(mode == undefined));
   anim.startBgLines();
   anim.addKuso(_index,set);
   kusoTimer = setTimeout((e)=>{
@@ -757,11 +768,7 @@ function onBtnButton(num,val,device){
       const score = Math.floor(multi * Math.random() * 2);
       game.addScore(score,"center");
     }
-    if(game.getStatus() == 0){
-      smp2.play(null,index,1);  
-    }else{
-      smp2.playSoundOnly(null,index,1);  
-    }
+    playHit(smp2,index,(game.getStatus() == 0));
   }
 }
 
@@ -792,11 +799,7 @@ socket.on("push", (data)=>{
     game.addScore(data.score,"guest");
   }
   let sindex = Math.floor(Math.random() * 16);
-  if(game.getStatus() == 0){
-    smp2.play(null,sindex,1);  
-  }else{
-    smp2.playSoundOnly(null,sindex,1);  
-  }
+  playHit(smp2,sindex,(game.getStatus() == 0));
 });
 
 socket.on("clients", (num)=>{
@@ -863,6 +866,7 @@ game.setOnGameStatusChange(onGameStatusChange);
 // BGM(スタートを押した瞬間のカメラの映像から、カウントダウンの間に曲を用意する)
 import Bgm from "./ui/bgm.mjs";
 const bgm = new Bgm();
+hitQuant = ()=>bgm.nextStepIn();
 await bgm.init();
 if(new URLSearchParams(location.search).has("bgm")) window.bgmDebug = bgm; // 確認用
 bgm.setOnPrepared((info)=>{
