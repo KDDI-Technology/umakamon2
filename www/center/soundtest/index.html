@@ -1,0 +1,284 @@
+<!doctype html>
+<!--
+soundtest/index.html
+umakamon2 (ながさき うまかもん2) : 寿司セットの音の聞き比べ
+(c)2026 by KDDI Technology
+Programmed by Claude Code
+
+/wav/sushi/sounds.json にある寿司セットの音(4組 32音)を聞き比べる。
+・1個ずつ鳴らす / 順に鳴らす / ゲーム中のように無作為に連打する
+・外したい音にチェックを入れると、下に一覧(そのまま伝えられる文字)が出る
+・いまの音(長崎の食べもの用の16個)も、比べるために鳴らせる
+-->
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>寿司セットの音の聞き比べ - うまかもん2</title>
+<style>
+*{
+  margin:0px;
+  padding:0px;
+  box-sizing: border-box;
+}
+html,body{
+  background-color:#202428;
+  color:#eeeeee;
+  font-family: sans-serif;
+  font-size:14px;
+}
+#main{
+  padding:12px;
+  max-width:1100px;
+}
+h1{
+  font-size:18px;
+  margin-bottom:8px;
+}
+#note{
+  color:#aaaaaa;
+  line-height:1.6;
+  margin-bottom:12px;
+}
+.set{
+  border:1px solid #555555;
+  border-radius:6px;
+  padding:10px;
+  margin-bottom:10px;
+}
+.setTitle{
+  font-size:16px;
+  font-weight:bold;
+  color:#ffd54a;
+}
+.setDesc{
+  color:#aaaaaa;
+  margin:2px 0px 8px 0px;
+}
+.row{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  align-items:center;
+  margin-bottom:8px;
+}
+button{
+  font-size:14px;
+  padding:6px 12px;
+  cursor:pointer;
+}
+.snd{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:2px;
+  border:1px solid #444444;
+  border-radius:6px;
+  padding:6px;
+  min-width:84px;
+}
+.snd button{
+  width:100%;
+  font-size:16px;
+}
+.snd .info{
+  font-family: monospace;
+  font-size:11px;
+  color:#aaaaaa;
+}
+.playing{
+  background-color:#ffd54a;
+}
+#picked{
+  width:100%;
+  height:110px;
+  font-family: monospace;
+  font-size:13px;
+  padding:6px;
+}
+</style>
+</head>
+<body>
+<div id="main">
+<h1>寿司セットの音の聞き比べ</h1>
+<div id="note">
+・数字のボタンで 1 個ずつ鳴ります。「順に」は並び順に、「連打」はゲーム中のように無作為に 6 秒間鳴らします。<br>
+・ゲームでは、寿司の絵が出るときに A〜D の 32 音のうちの 1 つが無作為に鳴ります。<br>
+・外したい音の「はずす」にチェックを入れると、いちばん下に一覧が出ます。その文字をそのまま伝えてください。<br>
+・音量は、音ごとにそろえてあります（ゲームでも同じ倍率を使います）。
+</div>
+<div id="sets"></div>
+<div class="set">
+<div class="setTitle">「はずす」にチェックした音</div>
+<div class="setDesc">セット名と番号の一覧です。</div>
+<textarea id="picked" readonly></textarea>
+</div>
+</div>
+<script type="module">
+const $sets = document.querySelector("#sets");
+const $picked = document.querySelector("#picked");
+
+const CURRENT_NUM = 16;      // いまの音(/wav/colab/1.wav 〜 16.wav)
+const SEQ_GAP_MS = 450;      // 「順に」の間隔
+const RAND_MS = 6000;        // 「連打」の長さ
+const RAND_GAP_MS = [180, 520];
+
+let ac = null;
+let buffers = {};            // file -> AudioBuffer
+let timers = [];
+
+function context(){
+  if(ac == null) ac = new AudioContext();
+  ac.resume();
+  return ac;
+}
+
+// 読めなかったら null
+async function load(file){
+  if(file in buffers) return buffers[file];
+  try{
+    let res = await fetch(file);
+    if(!res.ok) return null;
+    let buf = await context().decodeAudioData(await res.arrayBuffer());
+    buffers[file] = buf;
+    return buf;
+  }catch(e){
+    console.error("load failed: " + file + " " + e);
+    return null;
+  }
+}
+
+async function play(item, $btn){
+  let buf = await load(item.file);
+  if(buf == null) return;
+  let ctx = context();
+  let src = ctx.createBufferSource();
+  src.buffer = buf;
+  let gain = ctx.createGain();
+  gain.gain.value = item.gain;
+  src.connect(gain);
+  gain.connect(ctx.destination);
+  src.start();
+  if($btn != undefined){
+    $btn.classList.add("playing");
+    setTimeout(() => { $btn.classList.remove("playing"); }, 150);
+  }
+}
+
+function stopAll(){
+  for(let cnt=0;cnt<timers.length;cnt++){
+    clearTimeout(timers[cnt]);
+  }
+  timers = [];
+}
+
+function playSeq(set, $btns){
+  stopAll();
+  for(let cnt=0;cnt<set.items.length;cnt++){
+    timers.push(setTimeout(() => { play(set.items[cnt], $btns[cnt]); }, cnt * SEQ_GAP_MS));
+  }
+}
+
+function playRandom(set, $btns){
+  stopAll();
+  let t = 0;
+  while(t < RAND_MS){
+    let idx = Math.floor(Math.random() * set.items.length);
+    timers.push(setTimeout(() => { play(set.items[idx], $btns[idx]); }, t));
+    t += RAND_GAP_MS[0] + (Math.random() * (RAND_GAP_MS[1] - RAND_GAP_MS[0]));
+  }
+}
+
+function updatePicked(){
+  let lines = [];
+  for(let $set of document.querySelectorAll(".set[data-key]")){
+    let nums = [];
+    for(let $c of $set.querySelectorAll("input[type=checkbox]:checked")){
+      nums.push($c.dataset.num);
+    }
+    if(nums.length > 0) lines.push($set.dataset.title + " (" + $set.dataset.key + "): " + nums.join(", "));
+  }
+  $picked.value = lines.join("\n");
+}
+
+function el(tag, cls, text){
+  let $e = document.createElement(tag);
+  if(cls) $e.className = cls;
+  if(text != undefined) $e.textContent = text;
+  return $e;
+}
+
+function addSet(set, pickable){
+  let $set = el("div", "set");
+  if(pickable){
+    $set.dataset.key = set.key;
+    $set.dataset.title = set.title;
+  }
+  $set.appendChild(el("div", "setTitle", (pickable? (set.key.toUpperCase() + ". ") : "") + set.title));
+  $set.appendChild(el("div", "setDesc", set.desc));
+  let $ctrl = el("div", "row");
+  let $seq = el("button", null, "順に");
+  let $rand = el("button", null, "連打");
+  let $stop = el("button", null, "止める");
+  $ctrl.appendChild($seq);
+  $ctrl.appendChild($rand);
+  $ctrl.appendChild($stop);
+  $set.appendChild($ctrl);
+  let $row = el("div", "row");
+  let $btns = [];
+  for(let cnt=0;cnt<set.items.length;cnt++){
+    let item = set.items[cnt];
+    let $snd = el("div", "snd");
+    let $b = el("button", null, String(cnt + 1));
+    $b.onclick = () => { play(item, $b); };
+    $btns.push($b);
+    $snd.appendChild($b);
+    if(item.hz != undefined){
+      $snd.appendChild(el("div", "info", item.hz + "Hz " + item.sec.toFixed(2) + "s"));
+    }
+    if(pickable){
+      let $label = el("label", "info");
+      let $c = document.createElement("input");
+      $c.type = "checkbox";
+      $c.dataset.num = String(cnt + 1);
+      $c.onchange = updatePicked;
+      $label.appendChild($c);
+      $label.appendChild(document.createTextNode(" はずす"));
+      $snd.appendChild($label);
+    }
+    $row.appendChild($snd);
+  }
+  $set.appendChild($row);
+  $seq.onclick = () => { playSeq(set, $btns); };
+  $rand.onclick = () => { playRandom(set, $btns); };
+  $stop.onclick = () => { stopAll(); };
+  $sets.appendChild($set);
+}
+
+// 寿司セットの音
+let data = null;
+try{
+  data = await (await fetch("/wav/sushi/sounds.json")).json();
+}catch(e){
+  console.error("sounds.json load failed: " + e);
+}
+if(data != null){
+  for(let cnt=0;cnt<data.sets.length;cnt++){
+    addSet(data.sets[cnt], true);
+  }
+}else{
+  $sets.appendChild(el("div", "setDesc", "音の一覧(sounds.json)を読めませんでした。"));
+}
+
+// いまの音(比べるため)
+let current = {key: "now", title: "いまの音（長崎の食べもの用）", desc: "比べるための参考です。ゲームではこの 16 個から無作為に鳴ります。", items: []};
+for(let cnt=1;cnt<=CURRENT_NUM;cnt++){
+  current.items.push({file: "/wav/colab/" + cnt + ".wav", gain: 0.7});
+}
+addSet(current, false);
+
+// 自動テスト用
+window.soundTest = {load: load, data: data, current: current};
+</script>
+</body>
+</html>

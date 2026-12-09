@@ -493,11 +493,13 @@ function startAnim(_index,mode,set){
     clearTimeout(animTimer);
     anim.removeFace();
   }
-  let sindex = Math.floor(Math.random() * 16);
+  // 寿司セットは寿司の音(32音)から、それ以外はいまの音(16音)から、無作為に 1 つ鳴らす
+  let player = ((set == "sushi") && (sushiSmp.length > 0))? sushiSmp : smp2;
+  let sindex = Math.floor(Math.random() * ((player === sushiSmp)? sushiSmp.length : 16));
   if(mode != undefined){
-    smp2.playSoundOnly(null,sindex,1);
+    player.playSoundOnly(null,sindex,1);
   }else{
-    smp2.play(null,sindex,1);
+    player.play(null,sindex,1);
   }
   anim.startBgLines();
   anim.addFace(_index,set);
@@ -544,6 +546,11 @@ import smp from "./ui/colabPlayer-cans.mjs";
 let ac = new AudioContext();
 const smp2 = new smp(ac);
 await smp2.load();
+
+// 寿司セットの音。缶への出力は smp2 と同じ設定(canMode)に従う
+import SushiPlayer from "./ui/sushiPlayer.mjs";
+const sushiSmp = new SushiPlayer(ac, smp2);
+await sushiSmp.load();
 
 import Efx from "./ui/efxPlayer.mjs";
 const efx = new Efx(ac);

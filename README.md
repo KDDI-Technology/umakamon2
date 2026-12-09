@@ -28,6 +28,8 @@ npm start
 - `www/center/ui/ui-ranking-center.mjs` : ランキングのデータ取得。表は canvas の中に描きます（録画に入るように）
 - `www/app/ui/animation-guest.mjs` / `animation-guest-worker.mjs` : guest のプロキシと Worker 側の描画
 - `www/center/ui/controller-map.mjs` : 入力（コントローラー）ごとに、出す絵のセット（長崎の食べもの / 寿司）を決める表
+- `www/wav/sushi/` : 寿司セットの音（RG の音素材からコピーした 32 音。一覧は `sounds.json`）
+- `www/center/soundtest/` : 寿司セットの音の聞き比べページ
 - `www/dependencies/` : 外部からコピーしたファイル
 
 `localhost:3180/center/?fps` で開くと、Worker の描画フレームレートをコンソールに出します。
