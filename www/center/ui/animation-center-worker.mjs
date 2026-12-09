@@ -79,7 +79,8 @@ const FACES = [
 
 const CHICKEN_IMAGE = "/img/chicken.png";
 
-const BG_LINES = 48;
+const BG_LINES = 18;                     // 集中線の本数(もとは 48。後ろの背景が見えるよう間引いた)
+const BG_LINES_ALPHA = 0.5;              // 集中線の濃さ(1 = 透けない)
 const BG_REDRAW_MS = 120 * STEP_MS;      // 集中線を描き直すまで
 const BG_ROTATION_SPEED = 0.05;
 const LINE_COLORS = [
@@ -331,6 +332,7 @@ function initBgLines(){
   let c = new Container();
   app.stage.addChild(c);
   grpContainer = new Container();
+  grpContainer.alpha = BG_LINES_ALPHA;
   c.addChild(grpContainer);
   layoutBgLines();
 }
