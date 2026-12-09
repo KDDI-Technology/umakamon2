@@ -215,7 +215,7 @@ function flushRankingSync(){
   }
 }
 
-// リセット。center の得点と、ゲストの得点を消す。ゲストの登録(名前とアイコン)は残す(つないだままのスマホが使えるように)。
+// リセット。center の得点と、ゲストの得点と登録を消す。
 // 消す前のファイルは、名前を変えて残す。できたら true
 async function resetRanking(){
   let stamp = new Date().toFormat("YYYYMMDD-HH24MISS");
@@ -226,9 +226,16 @@ async function resetRanking(){
   masterLower = {};
   snapshots = [];
   minuteDeltas = {};
-  for(let userid in users){
-    users[userid].score = 0;
+  // ゲストの登録も消す。いまつないでいるゲストだけは、得点を 0 にして残す(スマホを開いたまま、続けて使えるように)
+  let rest = {};
+  for(let sid in clients){
+    let userid = clients[sid].userid;
+    if(userid in users){
+      rest[userid] = users[userid];
+      rest[userid].score = 0;
+    }
   }
+  users = rest;
   let ok = await saveRanking();
   log("ranking : RESET "+(ok ? "saved" : "SAVE FAILED")+" (backup "+backup+")");
   for(let key in masters){
