@@ -15,8 +15,8 @@ import Player from "/dependencies/rg/audios/player.mjs";
 const DEB = false;
 
 const LEVEL = 0.7;          // BGM 全体の音量(叩いたときの音より控えめにする)
-// RG の画面のミキサーの初期値(使わないトラックは 0)
-const MIX = { cans: 0, arp: 0.6, bass: 1.0, drums: 1.3, chord: 0.8, ambient: 0, lead: 0 };
+// RG の画面(2026/rg/index.html)のミキサーのフェーダーの初期値(使わないトラックは 0)
+const MIX = { cans: 0, arp: 0.8, bass: 1.4, drums: 1.6, chord: 1.0, ambient: 0, lead: 0 };
 const MUTE = { cans: true, ambient: true, lead: true };
 const SYNTH_WAIT_MS = 2000; // 音源(wasm)の用意を待つ上限
 const TAIL_MS = 300;        // 曲の最後の音を鳴らしてから止めるまで
