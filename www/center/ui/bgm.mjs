@@ -10,14 +10,14 @@
 // までを済ませる。play() で鳴らし始め、曲の終わり(30秒)で自分で止まる。
 // 間に合わなかった・失敗したときは、BGM 無しで進む。
 //
-// サーバーの場所: 既定は http://localhost:3190。URL の ?rglite=<URL> で変えられる。
+// サーバーの場所: 既定は https://rglite.mz4u.net。URL の ?rglite=<URL> で変えられる(手元の rg-lite なら ?rglite=http://localhost:3190)。
 
 import BgmImage from "./bgm-image.mjs";
 import BgmPlayer from "./bgm-player.mjs";
 
 const DEB = false;
 
-const DEFAULT_SERVER = "http://localhost:3190";
+const DEFAULT_SERVER = "https://rglite.mz4u.net";
 const REQUEST_TIMEOUT_MS = 3000;   // 曲データを待つ時間
 
 class bgm{
