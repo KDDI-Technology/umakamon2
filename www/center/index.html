@@ -544,7 +544,7 @@ function playHit(player,index,withCan){
   }
   player.playSoundOnly(ac.currentTime + sec,index,1);
   if(withCan){
-    setTimeout(()=>{ player.playCanOnly(index); }, sec * 1000);
+    player.playCanOnly(index, performance.now() + (sec * 1000));   // MIDI も同じ時刻を指定して送る
   }
 }
 

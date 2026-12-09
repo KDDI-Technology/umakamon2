@@ -68,12 +68,12 @@ class sushiPlayer{
   // 音を鳴らし、缶の出力が入のときは缶も叩く
   play(at, index, velocity){
     if(!this.playSoundOnly(at, index, velocity)) return;
-    this.playCanOnly(index);
+    this.playCanOnly(index, ((at == null)||(at == 0))? undefined : (performance.now() + ((at - this.context.currentTime) * 1000)));
   }
-  // 缶だけ叩く(缶の出力が入のとき)
-  playCanOnly(index){
+  // 缶だけ叩く(缶の出力が入のとき)。atMs = 叩く時刻(performance.now() の ms。省くと今)
+  playCanOnly(index, atMs){
     if((this.colab != undefined) && this.colab.canMode && (this.colab.cans != null)){
-      this.colab.cans.play(index % CAN_NUM);
+      this.colab.cans.play(index % CAN_NUM, undefined, atMs);
     }
   }
   // 音だけ鳴らす。鳴らせたら true

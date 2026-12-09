@@ -70,14 +70,16 @@ class efxPlayer{
     let sampler = this.samplers[index].smp;
     let _when = at;
     sampler.play({when:_when},(this.gain*_velocity));
-    if(this.canMode){
-      this.cans.play(index%8);
-    }
+    this.playCanOnly(index,this._midiTime(at));
   }
-  // 缶だけ叩く(缶の出力が入のとき)
-  playCanOnly(index){
+  // 音の時刻(AudioContext の秒。null なら今)を、MIDI を送る時刻(performance.now() の ms)に直す
+  _midiTime(at){
+    return ((at == null)||(at == 0))? undefined : (performance.now() + ((at - this.context.currentTime) * 1000));
+  }
+  // 缶だけ叩く(缶の出力が入のとき)。atMs = 叩く時刻(performance.now() の ms。省くと今)
+  playCanOnly(index,atMs){
     if(this.canMode){
-      this.cans.play(index%8);
+      this.cans.play(index%8,undefined,atMs);
     }
   }
   playSoundOnly(at,index,_velocity){

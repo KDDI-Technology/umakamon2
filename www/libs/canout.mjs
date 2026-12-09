@@ -2,7 +2,7 @@
 // Simple output only Driver for mi:muz:can-RP2040
 // (C)2025 by D.F.Mac.@TripArts Music
 
-import pomidi from "./pomidi.mjs";
+import pomidi from "/dependencies/rg/deps/pomidi.mjs";   // RG の MIDI(送る時刻を指定できる sendNoteOnAt を使う)
 
 const canNoteNums = [36,38,40,41,43,45,47,48];
 
@@ -59,15 +59,11 @@ class CanOut{
       this.onchange(this.deviceNames);
     }
   }
-  // 缶を叩く。遅らせる量(syncTime)が入っていれば、そのぶん待ってから送る
-  play(index,name){
-    if(syncTime > 0){
-      setTimeout(()=>{ this.#send(index,name); }, syncTime);
-    }else{
-      this.#send(index,name);
-    }
-  }
-  #send(index,name){
+  // 缶を叩く。at = 叩く時刻(performance.now() と同じ時計の ms。省くと今)。
+  // RG(cansPlayer2.mjs)と同じく、MIDI の送信時刻を指定して送る(タイマーで待つより揺れが小さい)。
+  // 遅らせる量(syncTime)は、その時刻に足す
+  play(index,name,at){
+    let time = ((typeof at == "number")? Math.max(at, performance.now()) : performance.now()) + syncTime;
     console.log("canout.play() index="+index);
     let target = [];
     let _index = index % canNoteNums.length;
@@ -84,7 +80,7 @@ class CanOut{
     console.log("canout.play() target.length="+target.length);
     for(let cnt=0;cnt<target.length;cnt++){
       console.log("target="+target[cnt]);
-      this.midi.sendNoteOn(1,canNoteNums[_index],100,[target[cnt]]);
+      this.midi.sendNoteOnAt(time,1,canNoteNums[_index],100,[target[cnt]]);
     }
   }
   getDevices(){

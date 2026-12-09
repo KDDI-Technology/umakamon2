@@ -3,7 +3,7 @@
 // (C)2025 by KDDI Technology
 // Programmed by H.Kodama (D.F.Mac.@TripArts Music)
 
-import pomidi from "./pomidi.mjs";
+import pomidi from "/dependencies/rg/deps/pomidi.mjs";
 
 class spongeMIDI{
   constructor(){

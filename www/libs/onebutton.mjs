@@ -1,7 +1,7 @@
 // onebutton.mjs
 // (C)2024 by D.F.Mac.@TripArts Music
 
-import pomidi from "./pomidi.mjs";
+import pomidi from "/dependencies/rg/deps/pomidi.mjs";
 
 class OneButton{
   constructor(){

@@ -6,7 +6,7 @@
 // 叫ぶチキンコントローラー(XIAO RP2040)の Note On(100)を受ける。Web MIDI は Worker で使えないので
 // メインスレッドに置き、絵は animation-center.mjs の startChicken() で出す。
 
-import MIDI from "/libs/pomidi.mjs";
+import MIDI from "/dependencies/rg/deps/pomidi.mjs";
 
 const DEB = false;
 
