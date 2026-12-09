@@ -30,6 +30,7 @@ const MOVIE_CLEAN_MS = 10 * 60 * 1000;
 // 消すのは、center からリセットを頼まれたとき(POST /center/api/ranking/reset)だけ。
 const RANK_FILE = process.env.RANK_FILE || path.join(dirname, "data", "ranking.json");
 const RANK_SAVE_MS = 1000;                 // 変わってから書くまでの間(続けて変わるときに、まとめて書く)
+const RANK_KEEP = 100;                     // center の得点を残す件数(上位)。あふれたぶんは、得点ごとの件数だけを残す
 const RANK_GUEST_MS = 30 * 60 * 1000;      // ゲストのランキングに数える長さ(過去30分)
 const RANK_RESET_HEADER = "x-umakamon2";   // リセットの依頼に付けるヘッダー(ほかのサイトからの依頼を通さないため)
 
@@ -61,7 +62,8 @@ let users = {};     // userの一覧を管理するMAP        key = userid
 
 let snapshots = [];    // userランキングの集計用 (30分リングバッファ)
 let minuteDeltas = {};  // 1分間のscore増加分蓄積用
-let masterScores = {};  // masterスコアの集計用
+let masterScores = {};  // masterスコアの集計用 (上位 RANK_KEEP 件)
+let masterLower = {};   // 上位からあふれた得点の件数。key = 得点 (順位を正しく数えるために残す)
 
 try {
   await loadRanking();
@@ -128,7 +130,7 @@ async function cleanMovies(){
 // ランキングの保存と復旧
 
 function rankingData(){
-  return JSON.stringify({version: 1, savedAt: Date.now(), masterScores: masterScores, users: users, snapshots: snapshots, minuteDeltas: minuteDeltas});
+  return JSON.stringify({version: 1, savedAt: Date.now(), masterScores: masterScores, masterLower: masterLower, users: users, snapshots: snapshots, minuteDeltas: minuteDeltas});
 }
 
 function isObj(v){
@@ -155,6 +157,7 @@ async function loadRanking(){
     return;
   }
   if(isObj(data.masterScores)) masterScores = data.masterScores;
+  if(isObj(data.masterLower)) masterLower = data.masterLower;
   if(isObj(data.users)) users = data.users;
   if(isObj(data.minuteDeltas)) minuteDeltas = data.minuteDeltas;
   if(Array.isArray(data.snapshots)){
@@ -162,6 +165,7 @@ async function loadRanking(){
     let limit = Date.now() - RANK_GUEST_MS;
     snapshots = data.snapshots.filter((s)=> isObj(s) && isObj(s.deltas) && (s.timestamp >= limit));
   }
+  trimMasterScores();
   log("ranking : loaded. center="+Object.keys(masterScores).length+" users="+Object.keys(users).length+" snapshots="+snapshots.length);
 }
 
@@ -219,6 +223,7 @@ async function resetRanking(){
   await saveRanking();
   await fsp.copyFile(RANK_FILE, backup).catch(()=>null);
   masterScores = {};
+  masterLower = {};
   snapshots = [];
   minuteDeltas = {};
   for(let userid in users){
@@ -414,6 +419,7 @@ function runSocketServer(){
       masterScores[""+data.time] = data; // data = {time:time, score:score}
       markRanking();
       const scores = calcMasterRanking(data.time);
+      trimMasterScores();
       callback(scores);
     });
 
@@ -590,6 +596,25 @@ function getUserNum(){
   return Object.keys(users).length;
 }
 
+// あふれたぶんのうち、score と同じか上の得点の件数
+function countLower(score){
+  let num = 0;
+  for(let key in masterLower){
+    if(Number(key) >= Number(score)) num += masterLower[key];
+  }
+  return num;
+}
+
+// center の得点を上位 RANK_KEEP 件にする。あふれたぶんは、得点ごとの件数にまとめる
+function trimMasterScores(){
+  let scores = Object.values(masterScores).sort((a,b)=>b.score-a.score);
+  for(let cnt=RANK_KEEP;cnt<scores.length;cnt++){
+    let key = String(Number(scores[cnt].score) || 0);
+    masterLower[key] = (masterLower[key] || 0) + 1;
+    delete masterScores[""+scores[cnt].time];
+  }
+}
+
 function calcMasterRanking(time){
   let _rank = null;
   let scores = Object.values(masterScores).sort((a,b)=>b.score-a.score);
@@ -597,6 +622,8 @@ function calcMasterRanking(time){
     for(let cnt=0;cnt<scores.length;cnt++){
       if(scores[cnt].time == time){
         _rank = cnt+1;
+        // 上位に入らなかったときは、あふれたぶんのうち、同じか上の得点の件数だけ後ろになる
+        if(_rank > RANK_KEEP) _rank += countLower(scores[cnt].score);
         break;
       }
     }
