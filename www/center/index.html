@@ -922,23 +922,22 @@ bgm.setOnPrepared((info)=>{
   }
 });
 
-// 背景の VFX: 曲が鳴っている間、拍の位置をワーカーへ知らせ続ける(曲が止まったら VFX も止める)。
-// ?vfx=0 で外す。?vfx=ascii / dot / gray / tile / fine / mosaic / plain で、効果を 1つに固定する(確認用)
+// 背景の VFX と、画面の下の拍の表示(BPM と 4つの丸): 曲が鳴っている間、拍の位置をワーカーへ知らせ続ける
+// (曲が止まったら、どちらも止める)。
+// ?vfx=0 で VFX を外す(拍の表示は出る)。?vfx=ascii / dot / gray / tile / fine / mosaic / plain で、効果を 1つに固定する(確認用)
 const VFX_SYNC_MS = 250;
 const vfxForce = new URLSearchParams(location.search).get("vfx");
 let vfxOn = false;
-if(new URLSearchParams(location.search).get("vfx") != "0"){
-  setInterval(()=>{
-    let clock = bgm.clock();
-    if(clock != null){
-      anim.vfxSync(clock, vfxForce);
-      vfxOn = true;
-    }else if(vfxOn){
-      anim.vfxStop();
-      vfxOn = false;
-    }
-  },VFX_SYNC_MS);
-}
+setInterval(()=>{
+  let clock = bgm.clock();
+  if(clock != null){
+    anim.vfxSync(clock, vfxForce);
+    vfxOn = true;
+  }else if(vfxOn){
+    anim.vfxStop();
+    vfxOn = false;
+  }
+},VFX_SYNC_MS);
 
 ///////////////////////////////////////////////////////////////////////
 // 録画: カウントダウンの頭からランキングの最低表示時間の終わりまでを録り、サーバーへ送る。

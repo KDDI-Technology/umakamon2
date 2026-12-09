@@ -246,6 +246,7 @@ async function init(data){
   initCountDown();
   initPlaying();
   initResult();
+  initBeat();
   initRanking();
 
   fpsPrev = performance.now();
@@ -270,6 +271,7 @@ async function init(data){
     updateUsers(k);
     updateCountDown(ms);
     updatePlaying(ms, k);
+    updateBeat();
   });
 
   self.postMessage({type: "ready"});
@@ -984,8 +986,83 @@ function resize(w, h){
     countdownContainer.position.set(W / 2, H / 2);
     layoutPlaying();
     layoutResult();
+    layoutBeat();
     layoutRanking();
   }, 50);
+}
+
+///////////////////////////////////////////////////////////////////////
+// 拍の表示(画面の下の中央): 曲の BPM と、4つの丸。拍(4分音符)ごとに、光る丸が左から右へ進む
+// 拍の位置は、背景の VFX と同じ知らせ(vfxSync)で受け取る
+
+const BEAT_DOT_R = 14;        // 丸の半径(px)
+const BEAT_DOT_GAP = 56;      // 丸の間隔(px)
+const BEAT_BOTTOM = 44;       // 画面の下の端から、丸の中心まで(px)
+const BEAT_ON = 0xFFE000;     // いまの拍の丸の色
+const BEAT_OFF = 0xFFFFFF;
+const BEAT_OFF_ALPHA = 0.45;
+const BEAT_KICK = 0.6;        // 拍の頭で、いまの丸を一瞬大きくする量
+
+let beatContainer = null;
+let beatText = null;
+let beatDots = [];
+let beatSync = null;          // {step, at, stepMs}
+
+function initBeat(){
+  beatContainer = new Container();
+  beatContainer.visible = false;
+  app.stage.addChild(beatContainer);
+  beatText = makeText("BPM", 34, 0x202020, 6);
+  beatText.anchor.set(0.5);
+  beatText.position.set(0, -(BEAT_DOT_R + 30));
+  beatContainer.addChild(beatText);
+  beatDots = [];
+  for(let cnt=0;cnt<4;cnt++){
+    let dot = new Graphics();
+    dot.circle(0, 0, BEAT_DOT_R).fill(0xFFFFFF).stroke({color: 0x202020, width: 3});
+    dot.position.set((cnt - 1.5) * BEAT_DOT_GAP, 0);
+    beatContainer.addChild(dot);
+    beatDots.push(dot);
+  }
+  layoutBeat();
+}
+
+function layoutBeat(){
+  if(beatContainer != null) beatContainer.position.set(W / 2, H - BEAT_BOTTOM);
+}
+
+function setBeat(data){
+  if(!(data.stepMs > 0)) return;
+  beatSync = {step: data.step, at: data.at, stepMs: data.stepMs};
+  let str = "BPM " + Math.round(15000 / data.stepMs);
+  if(beatText.text != str) beatText.text = str;
+  beatContainer.visible = true;
+}
+
+function stopBeat(){
+  beatSync = null;
+  beatContainer.visible = false;
+}
+
+function updateBeat(){
+  if(beatSync == null) return;
+  let s = beatSync.step + (((performance.timeOrigin + performance.now()) - beatSync.at) / beatSync.stepMs);
+  if(s < 0) s = 0;
+  let beat = Math.floor(s / 4);
+  let bp = (s / 4) - beat;
+  let now = beat % 4;
+  for(let cnt=0;cnt<4;cnt++){
+    let dot = beatDots[cnt];
+    if(cnt == now){
+      dot.tint = BEAT_ON;
+      dot.alpha = 1;
+      dot.scale.set(1 + (BEAT_KICK * Math.exp(-bp * 5)));
+    }else{
+      dot.tint = BEAT_OFF;
+      dot.alpha = BEAT_OFF_ALPHA;
+      dot.scale.set(1);
+    }
+  }
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -999,8 +1076,14 @@ function handle(data){
   switch(data.type){
   case "resize": resize(data.width, data.height); break;
   case "setBg": setBg(data.url, data.seq); break;
-  case "vfxSync": bgVfx.sync(data, bgTex, bgSprite); break;
-  case "vfxStop": bgVfx.stop(bgSprite); break;
+  case "vfxSync":
+    if(data.force != "0") bgVfx.sync(data, bgTex, bgSprite);
+    setBeat(data);
+    break;
+  case "vfxStop":
+    bgVfx.stop(bgSprite);
+    stopBeat();
+    break;
   case "startBgLines": startBgLines(data.level); break;
   case "stopBgLines": stopBgLines(); break;
   case "addFace": addFace(data.index, data.set, data.just); break;

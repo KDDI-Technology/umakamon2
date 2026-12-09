@@ -116,7 +116,7 @@ class animation{
   }
 
   // 演出
-  // 背景の VFX。曲の拍の位置を知らせる(最初の 1回で始まる)。clock: {step, at, stepMs}
+  // 背景の VFX と拍の表示。曲の拍の位置を知らせる(最初の 1回で始まる)。clock: {step, at, stepMs}。force が "0" なら VFX は出さない
   vfxSync(clock, force){ this._post({type: "vfxSync", step: clock.step, at: clock.at, stepMs: clock.stepMs, force: force}); }
   vfxStop(){ this._post({type: "vfxStop"}); }
   // level: 0 = 少なく(ふつう) / 1 = 多く(リズムに合った) / 2 = 透けない線で画面を埋める(続けて合った)
