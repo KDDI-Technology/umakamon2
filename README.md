@@ -31,9 +31,10 @@ npm start
 - `www/wav/sushi/` : 寿司セットの音（RG の音素材からコピーした 32 音。一覧は `sounds.json`）
 - `www/center/soundtest/` : 寿司セットの音の聞き比べページ
 - `www/center/ui/bgm.mjs` / `bgm-image.mjs` / `bgm-player.mjs` : BGM。ゲーム開始の瞬間のカメラの映像から 64x64 の画像を作り、カウントダウンの間に曲を作るサーバー（rg-lite。既定 `http://localhost:3190`、`?rglite=<URL>` で変更）から曲データを受け取って、プレイ開始から 30 秒鳴らす。rg-lite が動いていないときは BGM 無しで進む。`?bgm` で開くと、もとにした画像を画面に出す
+- `www/center/ui/bgm-bassfx.mjs` : BGM のベースに掛けるフィルターワーク（歪み → レゾナンスのあるローパス）。曲ごとの 16ステップの型で、音の頭で開閉し、伸ばす音は 16分ごとに動かす。`?bassfx=0` で外せる（聞き比べ用）
 - `www/center/ui/recorder.mjs` / `movie.mjs` : プレイの録画。カウントダウンの頭からランキングの表示 3 秒までを、canvas の絵とゲームの音（BGM を含む）で mp4 に録り、サーバーへ送る。ランキングと一緒に、再生ページの QR コードを出す
 - `www/movie/` : プレイ動画の再生・保存のページ（`/movie/?id=<ID>`。認証なし。ID は推測できない乱数）
-- `www/dependencies/rg/` : RG（TripArts Music）の player 一式のコピー。BGM を鳴らすのに使う
+- `www/dependencies/rg/` : RG（TripArts Music）の player 一式のコピー。BGM を鳴らすのに使う。`audios/player.mjs` だけ 2か所足してある（`umakamon2:` で検索。ベースの音の長さ `bassExpr.sustainDur` と、ベースを 1音鳴らすたびの呼び出し `onBassNote`）
 - `www/pusher/wav/colab` : RG の player が読む場所。`www/wav/colab` へのシンボリックリンク
 - `www/dependencies/` : 外部からコピーしたファイル
 

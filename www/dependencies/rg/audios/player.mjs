@@ -1,5 +1,5 @@
 // (C)2026 D.F.Mac. @TripArts Music
-// Copied from RG (ommf2024/2026/libs/audios/player.mjs) for umakamon2. Unmodified below this header.
+// Copied from RG (ommf2024/2026/libs/audios/player.mjs) for umakamon2. Modified for umakamon2 (search "umakamon2:").
 
 // for v0.40
 
@@ -1949,7 +1949,10 @@ class player{
           // 36章: リリースが次のベース音より後ろに残ると、次の音のアタックと自動化が重なって
           // 振幅が1サンプルで跳ぶ(実測: 特定の音間隔でΔ0.39のプチッ)。次の音の直前で必ず終わらせる。
           let relAt = nextTime + (this.timeIntvl * 1.5);
-          for(let k=cnt+1;(k<s.seq.length)&&(k<=(cnt+24));k++){
+          // umakamon2: bassExpr.sustainDur(16分の数)が 2以上なら、その長さだけ伸ばす(RG の player には無い処理)
+          let bassSus = ((bassEx != undefined)&&(bassEx.sustainDur >= 2))? Math.min(bassEx.sustainDur, 32) : 0;
+          if(bassSus > 0) relAt = nextTime + (this.timeIntvl * bassSus);
+          for(let k=cnt+1;(k<s.seq.length)&&(k<=(cnt+Math.max(24, bassSus)));k++){
             if(s.seq[k].bass != null){
               let nextBassAt = nextTime + ((k - cnt) * this.timeIntvl);
               if(relAt > (nextBassAt - 0.01)) relAt = Math.max(nextTime + 0.02, nextBassAt - 0.01);
@@ -1957,6 +1960,8 @@ class player{
             }
           }
           this.bass.player.triggerRelease(relAt);
+          // umakamon2: ベースを 1音鳴らすたびに知らせる(フィルターワーク用。RG の player には無い処理)
+          if(typeof this.onBassNote == "function") this.onBassNote(attackAt, relAt, cnt, bassVel);
         }else{
           let vel = (s.seq[cnt].o1 / 6)+60;
           if((this.cnt % 16) == 0){

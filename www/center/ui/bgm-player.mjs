@@ -11,8 +11,12 @@
 // 使わないトラック(cans / ambient / lead)は消音する。
 
 import Player from "/dependencies/rg/audios/player.mjs";
+import BassFx from "./bgm-bassfx.mjs";
 
 const DEB = false;
+
+// ベースのフィルターワーク(bgm-bassfx.mjs)。URL に ?bassfx=0 を付けると外す(聞き比べ用)
+const BASS_FX = (new URLSearchParams(location.search).get("bassfx") != "0");
 
 const LEVEL = 0.7;          // BGM 全体の音量(叩いたときの音より控えめにする)
 // RG の画面(2026/rg/index.html)のミキサーのフェーダーの初期値(使わないトラックは 0)
@@ -52,6 +56,26 @@ class bgmPlayer{
       return null;
     }
   }
+  // ベースの出口(bass.gain)とマスターの間に、フィルターワークを入れる
+  _bassFx(p, song){
+    if((p.bass == null)||(p.bass.gain == null)) return;
+    if(p.umkBassFx == undefined){
+      p.umkBassFx = new BassFx(p.context);
+      p.umkBassFx.output.connect(p.masterInput());
+    }
+    let fx = p.umkBassFx;
+    p.bass.gain.disconnect();
+    p.bass.gain.connect(fx.input);
+    // 型は曲のベースの音から決める(同じ曲データなら同じ型)
+    let seed = Math.round(song.rtm.master.bpm) || 1;
+    let seq = song.rtm.seq;
+    for(let cnt=0;cnt<seq.length;cnt++){
+      if(seq[cnt].bass != null) seed = (Math.imul(seed, 31) + seq[cnt].bass + cnt) >>> 0;
+    }
+    fx.setSeed(seed);
+    // player がベースを 1音鳴らすたびに呼ばれる(dependencies/rg/audios/player.mjs に足した呼び出し)
+    p.onBassNote = (at, rel, step, vel) => fx.note(at, rel, step, vel, p.timeIntvl);
+  }
   // 曲を読み込む(サンプルの読み込みと音源の用意まで)。鳴らせる状態になったら true
   async load(song){
     this.loaded = false;
@@ -82,6 +106,7 @@ class bgmPlayer{
       await p.setNextSeq(structuredClone(song.rtm.seq), drums, song.uid, 9999);
       p.setBPM(master.bpm);
       p.loadBass();
+      if(BASS_FX) this._bassFx(p, song);
       p.setGainMode(true);
       p.setCansGain(MIX.cans);       p.depCansGain(MIX.cans);
       p.setArpGain(MIX.arp);         p.depArpGain(MIX.arp);
