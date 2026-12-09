@@ -89,7 +89,7 @@ class game{
   // 開始のカウントダウン。チャレンジ開始！,3,2,1,スタート!
   _startCountDown(){
     this.status = 1;
-    // カウントダウンの頭の笛は鳴らさない(BGM を入れるため、やめた)
+    this.voices.playTag(null, "whistle", 0.6);
     this.anim.showCountDown("チャレンジ開始！");
     this._fire({status: this.status});
 
