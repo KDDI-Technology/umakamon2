@@ -484,7 +484,11 @@ let animTimer = null;
 let kusoTimer = null;
 const ANIM_TIME = 1000;
 
-function startAnim(_index,mode){
+// 入力ごとの絵のセット(長崎の食べもの / 寿司)
+import controllerMap from "./ui/controller-map.mjs";
+
+// set: 絵のセット。省くと長崎の食べもの
+function startAnim(_index,mode,set){
   if(animTimer != null){
     clearTimeout(animTimer);
     anim.removeFace();
@@ -496,7 +500,7 @@ function startAnim(_index,mode){
     smp2.play(null,sindex,1);
   }
   anim.startBgLines();
-  anim.addFace(_index);
+  anim.addFace(_index,set);
   animTimer = setTimeout((e)=>{
     anim.stopBgLines();
     anim.removeFace();
@@ -504,7 +508,7 @@ function startAnim(_index,mode){
   },ANIM_TIME);
 }
 
-function startKuso(_index,mode){
+function startKuso(_index,mode,set){
   if(kusoTimer != null){
     clearTimeout(kusoTimer);
     anim.removeKuso();
@@ -516,7 +520,7 @@ function startKuso(_index,mode){
     efx.play(null,sindex,1);
   }
   anim.startBgLines();
-  anim.addKuso(_index);
+  anim.addKuso(_index,set);
   kusoTimer = setTimeout((e)=>{
     anim.stopBgLines();
     anim.removeKuso();
@@ -658,7 +662,7 @@ function onSponge(val){
   const score = base*(Math.floor(Math.random()*50));
   console.log("onSponge() val="+val+" score="+score);  
 
-  fire(score,0);
+  fire(score,0,controllerMap.sponge);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -689,7 +693,7 @@ function onBtnButton(num,val,device){
   console.log("onBtnButton  ["+num+"]="+val);
   if(num == 110){
     let index = Math.floor(Math.random() * 16);
-    startAnim((index%8)+1);
+    startAnim((index%8)+1,undefined,controllerMap.onebtn);
     if(game.getStatus() == 2){ // playing
       let multi =0;
       switch(index){
@@ -801,7 +805,7 @@ joypad.on("button_press",(e)=>{
   case "button_15": index = 8; break;
   }
   if(index != null){
-    startAnim(index);
+    startAnim(index,undefined,controllerMap.gamepad);
     if(game.getStatus() == 2){
       const score = Math.floor(Math.random()*40);
       game.addScore(score,"center");
@@ -828,9 +832,9 @@ document.body.onkeydown = function(ev){
   console.log("keydown: "+ev.keyCode);
   switch(ev.keyCode){
   case 32: $start.click();  break;  // space
-  case 48: testFire();  break;  // 0
+  case 48: testFire(controllerMap.key0);  break;  // 0
   case 49: gameStart(); break;  // 1
-  case 50: ; break; // 2
+  case 50: testFire(controllerMap.key2); break; // 2
   case 51: ; break; // 3
   case 52: ; break; // 4
   case 53: ; break; // 5
@@ -857,22 +861,22 @@ function gameStart(){
   }
 }
 
-function testFire(){
+function testFire(set){
   const score = Math.floor(Math.random()*60);
-  fire(score);
+  fire(score,undefined,set);
 }
 
-function fire(score,index){
+function fire(score,index,set){
   if(score >= 0){
     if(index == undefined){
       index = (score % 8)+1;
     }
-    startAnim(index);
+    startAnim(index,undefined,set);
   }else{
     if(index == undefined){
       index = (score % 3);
     }
-    startKuso(index);
+    startKuso(index,undefined,set);
   }
   if(game.getStatus() == 2){
     game.addScore(score,"center");

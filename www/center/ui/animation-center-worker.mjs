@@ -21,6 +21,48 @@ const MAX_FPS = 60;
 const FONT_FAMILY = "KTEGAKI";
 const FONT_URL = "/libs/font.spicy-sweet.com/KTEGAKI.ttf";
 
+// 食べものの絵。セット(nagasaki / sushi)ごとに「当たり」(faces)と「はずれ」(misses)を持つ。
+// どの入力がどのセットを出すかは controller-map.mjs で決める。
+const FACE_PX = 200;   // 出し始めの幅(画像の大きさが違っても同じ大きさで出す。もとの 400px × 0.5)
+const SETS = {
+  nagasaki: {
+    faces: [
+      "/img/nagasaki/1.png",
+      "/img/nagasaki/2.png",
+      "/img/nagasaki/3.png",
+      "/img/nagasaki/4.png",
+      "/img/nagasaki/5.png",
+      "/img/nagasaki/6.png",
+      "/img/nagasaki/7.png",
+      "/img/nagasaki/8.png",
+      "/img/nagasaki/9.png"
+    ],
+    misses: [
+      "/img/kuso/kuso1.png",
+      "/img/kuso/kuso2.png",
+      "/img/kuso/kuso3.png"
+    ]
+  },
+  sushi: {
+    faces: [
+      "/img/sushi/nizi.png",
+      "/img/sushi/00.png",
+      "/img/sushi/01.png",
+      "/img/sushi/02.png",
+      "/img/sushi/03.png",
+      "/img/sushi/04.png",
+      "/img/sushi/05.png",
+      "/img/sushi/06.png",
+      "/img/sushi/07.png"
+    ],
+    misses: [
+      "/img/sushi/08.png"
+    ]
+  }
+};
+const DEFAULT_SET = "nagasaki";
+
+// ゲスト(スマホ)の顔。サーバーから届く番号(0〜8)で選ぶ
 const FACES = [
   "/img/nagasaki/1.png",
   "/img/nagasaki/2.png",
@@ -31,12 +73,6 @@ const FACES = [
   "/img/nagasaki/7.png",
   "/img/nagasaki/8.png",
   "/img/nagasaki/9.png"
-];
-
-const KUSOS = [
-  "/img/kuso/kuso1.png",
-  "/img/kuso/kuso2.png",
-  "/img/kuso/kuso3.png"
 ];
 
 const CHICKEN_IMAGE = "/img/chicken.png";
@@ -83,12 +119,11 @@ let rotateCnt = 0;
 
 // 顔・うんち
 let faceContainer = null;
-let faceSpr = [];
-let faceTex = [];
-let nowFaceIdx = null;
 let kusoContainer = null;
-let kusoSpr = [];
-let nowKusoIdx = null;
+let setSpr = {};      // セット名 -> {faces: [Sprite], misses: [Sprite]}
+let nowFace = null;   // いま出している当たりの Sprite
+let nowKuso = null;   // いま出しているはずれの Sprite
+let faceTex = [];     // ゲスト用
 
 // チキン
 let chickenSpr = null;
@@ -338,14 +373,15 @@ function updateBgLines(ms, k){
 ///////////////////////////////////////////////////////////////////////
 // 顔 / うんち(画面の中央で回りながら大きくなる)
 
-async function makeSprites(urls, texOut){
+// 出し始めの大きさ(base)は、幅が FACE_PX になる倍率。回りながら、1コマに base の 0.1 倍ずつ大きくなる
+async function makeSprites(urls){
   let sprs = [];
   let texs = await Promise.all(urls.map((u) => loadTexture(u)));
   for(let cnt=0;cnt<texs.length;cnt++){
-    if(texOut != null) texOut.push(texs[cnt]);
     let spr = new Sprite(texs[cnt]);
     spr.anchor.set(0.5);
-    spr.scale.set(0.5);
+    spr.base = (texs[cnt].width > 1)? (FACE_PX / texs[cnt].width) : 0.5;
+    spr.scale.set(spr.base);
     spr.speed = 0;
     sprs.push(spr);
   }
@@ -356,65 +392,75 @@ async function initFaces(){
   faceContainer = new Container();
   faceContainer.position.set(W / 2, H / 2);
   app.stage.addChild(faceContainer);
-  faceTex = [];
-  faceSpr = await makeSprites(FACES, faceTex);
+  setSpr = {};
+  for(let name in SETS){
+    setSpr[name] = {faces: await makeSprites(SETS[name].faces), misses: []};
+  }
+  faceTex = await Promise.all(FACES.map((u) => loadTexture(u)));
+}
+
+function pickSet(name){
+  return (name in setSpr)? setSpr[name] : setSpr[DEFAULT_SET];
 }
 
 function resetSpin(spr){
   spr.rotation = 0;
-  spr.scale.set(0.5);
+  spr.scale.set(spr.base);
 }
 
-function addFace(index){
-  if((index == undefined) || (index < 0) || (index >= faceSpr.length)) return;
+function spin(spr, k){
+  spr.rotation += spr.speed * k;
+  spr.scale.set(spr.scale.x + (spr.base * 0.1 * k));
+}
+
+function addFace(index, setName){
+  let list = pickSet(setName).faces;
+  if((index == undefined) || (index < 0) || (index >= list.length)) return;
   removeFace();
-  nowFaceIdx = index;
-  faceSpr[index].speed = Math.random() * 0.2;
-  faceContainer.addChild(faceSpr[index]);
+  nowFace = list[index];
+  nowFace.speed = Math.random() * 0.2;
+  faceContainer.addChild(nowFace);
 }
 
 function removeFace(){
-  if(nowFaceIdx == null) return;
-  resetSpin(faceSpr[nowFaceIdx]);
+  if(nowFace == null) return;
+  resetSpin(nowFace);
   faceContainer.removeChildren();
-  nowFaceIdx = null;
+  nowFace = null;
 }
 
 function updateFaces(k){
-  if(nowFaceIdx == null) return;
-  let spr = faceSpr[nowFaceIdx];
-  spr.rotation += spr.speed * k;
-  spr.scale.set(spr.scale.x + (0.05 * k));
+  if(nowFace != null) spin(nowFace, k);
 }
 
 async function initKusos(){
   kusoContainer = new Container();
   kusoContainer.position.set(W / 2, H / 2);
   app.stage.addChild(kusoContainer);
-  kusoSpr = await makeSprites(KUSOS, null);
+  for(let name in SETS){
+    setSpr[name].misses = await makeSprites(SETS[name].misses);
+  }
 }
 
-function addKuso(index){
-  if((index == undefined) || (kusoSpr.length == 0)) return;
+function addKuso(index, setName){
+  let list = pickSet(setName).misses;
+  if((index == undefined) || (list.length == 0)) return;
   removeKuso();
-  index = ((index % kusoSpr.length) + kusoSpr.length) % kusoSpr.length;   // 負の数でも 0〜 に収める
-  nowKusoIdx = index;
-  kusoSpr[index].speed = Math.random() * 0.2;
-  kusoContainer.addChild(kusoSpr[index]);
+  index = ((index % list.length) + list.length) % list.length;   // 負の数でも 0〜 に収める
+  nowKuso = list[index];
+  nowKuso.speed = Math.random() * 0.2;
+  kusoContainer.addChild(nowKuso);
 }
 
 function removeKuso(){
-  if(nowKusoIdx == null) return;
-  resetSpin(kusoSpr[nowKusoIdx]);
+  if(nowKuso == null) return;
+  resetSpin(nowKuso);
   kusoContainer.removeChildren();
-  nowKusoIdx = null;
+  nowKuso = null;
 }
 
 function updateKusos(k){
-  if(nowKusoIdx == null) return;
-  let spr = kusoSpr[nowKusoIdx];
-  spr.rotation += spr.speed * k;
-  spr.scale.set(spr.scale.x + (0.05 * k));
+  if(nowKuso != null) spin(nowKuso, k);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -841,9 +887,9 @@ function handle(data){
   case "setBg": setBg(data.url, data.seq); break;
   case "startBgLines": startBgLines(); break;
   case "stopBgLines": stopBgLines(); break;
-  case "addFace": addFace(data.index); break;
+  case "addFace": addFace(data.index, data.set); break;
   case "removeFace": removeFace(); break;
-  case "addKuso": addKuso(data.index); break;
+  case "addKuso": addKuso(data.index, data.set); break;
   case "removeKuso": removeKuso(); break;
   case "startChicken": startChicken(); break;
   case "addUser": addUser(data.user); break;

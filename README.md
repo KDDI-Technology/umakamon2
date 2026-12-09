@@ -27,6 +27,7 @@ npm start
 - `www/center/ui/chicken.mjs` : チキンコントローラー（Web MIDI）。メインスレッド
 - `www/center/ui/ui-ranking-center.mjs` : ランキングのデータ取得。表は canvas の中に描きます（録画に入るように）
 - `www/app/ui/animation-guest.mjs` / `animation-guest-worker.mjs` : guest のプロキシと Worker 側の描画
+- `www/center/ui/controller-map.mjs` : 入力（コントローラー）ごとに、出す絵のセット（長崎の食べもの / 寿司）を決める表
 - `www/dependencies/` : 外部からコピーしたファイル
 
 `localhost:3180/center/?fps` で開くと、Worker の描画フレームレートをコンソールに出します。
@@ -49,6 +50,7 @@ MIT
 
 ### 利用させていただいたリソース提供サイト（敬称略）
 - 食材のイラスト→[かわいいフリー素材集 いらすとや](https://www.irasutoya.com)
+- 寿司のイラスト→[すしアプリ](https://github.com/KDDI-Technology/sushi-app2026) のメンバー制作（オリジナル）
 - 背景画像→[長崎県観光連盟](https://www.nagasaki-tabinet.com)
 - 効果音(笛の音)→[Springin](https://www.springin.org/sound-stock)
 - 効果音(声)→[Web版 VoiceVox](https://www.voicevox.su-shiki.com)

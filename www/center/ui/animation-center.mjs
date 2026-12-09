@@ -118,9 +118,10 @@ class animation{
   // 演出
   startBgLines(){ this._post({type: "startBgLines"}); }
   stopBgLines(){ this._post({type: "stopBgLines"}); }
-  addFace(index){ this._post({type: "addFace", index: index}); }
+  // set: 絵のセット("nagasaki"(既定) / "sushi")
+  addFace(index, set){ this._post({type: "addFace", index: index, set: set}); }
   removeFace(){ this._post({type: "removeFace"}); }
-  addKuso(index){ this._post({type: "addKuso", index: index}); }
+  addKuso(index, set){ this._post({type: "addKuso", index: index, set: set}); }
   removeKuso(){ this._post({type: "removeKuso"}); }
   startChicken(){ this._post({type: "startChicken"}); }
   // ud = {name, icon, index, score}
