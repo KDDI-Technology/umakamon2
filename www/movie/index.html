@@ -13,12 +13,18 @@
   Programmed by Claude Code
 -->
 <style>
+/* center と app と同じ手書きのフォント。読み込みが終わるまでは、標準のフォントで出す */
+@font-face {
+  font-family: 'KTEGAKI';
+  src: url('/libs/font.spicy-sweet.com/KTEGAKI.ttf') format('truetype');
+  font-display: swap;
+}
 html,body{
   margin: 0;
   padding: 0;
   background: #fff7e0;
   color: #333;
-  font-family: "Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif;
+  font-family: "KTEGAKI","Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif;
 }
 #main{
   max-width: 720px;
@@ -74,7 +80,7 @@ h1{
   <div id="msg">どうがを じゅんびしています…</div>
   <video id="video" class="hide" controls playsinline preload="metadata"></video>
   <a id="download" class="hide">どうがを ほぞんする</a>
-  <div id="note" class="hide">どうがは しばらくすると きえます。のこしたいときは ほぞんしてください。</div>
+  <div id="note" class="hide">どうがは しばらくすると きえます。<br>のこしたいときは ほぞんしてください。</div>
   <div id="credit">KDDI Technology</div>
 </div>
 <script type="module">
