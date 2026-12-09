@@ -192,6 +192,14 @@ class bgmPlayer{
     let sec = (next - p.context.currentTime) + late;
     return { step: p.cnt, at: performance.timeOrigin + performance.now() + (sec * 1000), stepMs: iv * 1000 };
   }
+  // いまが、いちばん近い拍(4分音符)からどれだけずれているか。拍の長さに対する割合(-0.5〜0.5。負 = 拍より前)。
+  // 曲が鳴っていなければ null
+  beatOffset(){
+    let c = this.clock();
+    if(c == null) return null;
+    let pos = (c.step + (((performance.timeOrigin + performance.now()) - c.at) / c.stepMs)) / 4;
+    return pos - Math.round(pos);
+  }
   // 止める(鳴らす前でも、読み込みの途中でもよい)。次の曲のために player を作り直す
   stop(){
     if(this.endTimer != null){

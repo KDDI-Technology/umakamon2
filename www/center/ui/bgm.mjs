@@ -85,6 +85,10 @@ class bgm{
   clock(){
     return this.player.clock();
   }
+  // いまが、いちばん近い拍からどれだけずれているか(拍の長さに対する割合。-0.5〜0.5)。曲が鳴っていなければ null
+  beatOffset(){
+    return this.player.beatOffset();
+  }
   // 止めて、用意した曲を捨てる(ゲームを打ち切ったとき)
   stop(){
     this.seq ++;

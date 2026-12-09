@@ -119,10 +119,11 @@ class animation{
   // 背景の VFX。曲の拍の位置を知らせる(最初の 1回で始まる)。clock: {step, at, stepMs}
   vfxSync(clock, force){ this._post({type: "vfxSync", step: clock.step, at: clock.at, stepMs: clock.stepMs, force: force}); }
   vfxStop(){ this._post({type: "vfxStop"}); }
-  startBgLines(){ this._post({type: "startBgLines"}); }
+  startBgLines(many){ this._post({type: "startBgLines", many: many === true}); }   // many: 線を多く出す
   stopBgLines(){ this._post({type: "stopBgLines"}); }
   // set: 絵のセット("nagasaki"(既定) / "sushi")
-  addFace(index, set){ this._post({type: "addFace", index: index, set: set}); }
+  // just: 食べものの絵の代わりに、曲のもとにした画像(丸く切り抜いたもの)を出す
+  addFace(index, set, just){ this._post({type: "addFace", index: index, set: set, just: just === true}); }
   removeFace(){ this._post({type: "removeFace"}); }
   addKuso(index, set){ this._post({type: "addKuso", index: index, set: set}); }
   removeKuso(){ this._post({type: "removeKuso"}); }
@@ -141,7 +142,7 @@ class animation{
   showPlaying(sec){ this._post({type: "playStart", sec: sec}); }
   setPlayTime(sec){ this._post({type: "playTime", sec: sec}); }
   setScore(score){ this._post({type: "score", score: score}); }
-  showAddScore(score){ this._post({type: "addScore", score: score}); }
+  showAddScore(score, big){ this._post({type: "addScore", score: score, big: (big > 0)? big : 0}); }
   hidePlaying(){ this._post({type: "playEnd"}); }
   showResult(score, rank){ this._post({type: "result", score: score, rank: rank}); }
   hideResult(){ this._post({type: "resultEnd"}); }

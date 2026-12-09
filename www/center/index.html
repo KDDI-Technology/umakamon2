@@ -548,7 +548,15 @@ function playHit(player,index,withCan){
   }
 }
 
+// リズムにちょうど合ったか(プレイ中に、拍の前後 JUST_RATIO 以内で押したとき)。
+// 合ったときは、食べものの絵の代わりに曲のもとにした画像を出し、放射の線を増やし、得点を JUST_MULTI 倍にする
+const JUST_RATIO = 0.1;   // 拍(4分音符)の長さに対する割合。前後それぞれ
+const JUST_MULTI = 5;
+let justCheck = null;     // () => true / false。BGM の準備ができたら入る
+
+// 戻り値: リズムにちょうど合ったか
 function startAnim(_index,mode,set){
+  let just = (justCheck != null) && justCheck();
   if(animTimer != null){
     clearTimeout(animTimer);
     anim.removeFace();
@@ -557,13 +565,14 @@ function startAnim(_index,mode,set){
   let player = ((set == "sushi") && (sushiSmp.length > 0))? sushiSmp : smp2;
   let sindex = Math.floor(Math.random() * ((player === sushiSmp)? sushiSmp.length : 16));
   playHit(player,sindex,(mode == undefined));
-  anim.startBgLines();
-  anim.addFace(_index,set);
+  anim.startBgLines(just);
+  anim.addFace(_index,set,just);
   animTimer = setTimeout((e)=>{
     anim.stopBgLines();
     anim.removeFace();
     animTimer = null;
   },ANIM_TIME);
+  return just;
 }
 
 function startKuso(_index,mode,set){
@@ -756,7 +765,7 @@ function onBtnButton(num,val,device){
   console.log("onBtnButton  ["+num+"]="+val);
   if(num == 110){
     let index = Math.floor(Math.random() * 16);
-    startAnim((index%8)+1,undefined,controllerMap.onebtn);
+    let just = startAnim((index%8)+1,undefined,controllerMap.onebtn);
     if(game.getStatus() == 2){ // playing
       let multi =0;
       switch(index){
@@ -778,7 +787,7 @@ function onBtnButton(num,val,device){
       case 15: multi = 200; break;
       }
       const score = Math.floor(multi * Math.random() * 2);
-      game.addScore(score,"center");
+      game.addScore(just ? (score * JUST_MULTI) : score,"center",just ? JUST_MULTI : 0);
     }
     playHit(smp2,index,(game.getStatus() == 0));
   }
@@ -860,10 +869,10 @@ joypad.on("button_press",(e)=>{
   case "button_15": index = 8; break;
   }
   if(index != null){
-    startAnim(index,undefined,controllerMap.gamepad);
+    let just = startAnim(index,undefined,controllerMap.gamepad);
     if(game.getStatus() == 2){
       const score = Math.floor(Math.random()*40);
-      game.addScore(score,"center");
+      game.addScore(just ? (score * JUST_MULTI) : score,"center",just ? JUST_MULTI : 0);
     }
   }
 
@@ -879,6 +888,14 @@ game.setOnGameStatusChange(onGameStatusChange);
 import Bgm from "./ui/bgm.mjs";
 const bgm = new Bgm();
 hitQuant = ()=>bgm.nextStepIn();
+// ?just=1 で開くと、プレイ中はいつ押しても「ちょうど合った」ことにする(確認用)
+const justAlways = (new URLSearchParams(location.search).get("just") == "1");
+justCheck = ()=>{
+  if(game.getStatus() != 2) return false;
+  if(justAlways) return true;
+  let off = bgm.beatOffset();
+  return (off != null) && (Math.abs(off) <= JUST_RATIO);
+};
 await bgm.init();
 if(new URLSearchParams(location.search).has("bgm")) window.bgmDebug = bgm; // 確認用
 bgm.setOnPrepared((info)=>{
@@ -1011,11 +1028,12 @@ function testFire(set){
 }
 
 function fire(score,index,set){
+  let just = false;
   if(score >= 0){
     if(index == undefined){
       index = (score % 8)+1;
     }
-    startAnim(index,undefined,set);
+    just = startAnim(index,undefined,set);
   }else{
     if(index == undefined){
       index = (score % 3);
@@ -1023,7 +1041,7 @@ function fire(score,index,set){
     startKuso(index,undefined,set);
   }
   if(game.getStatus() == 2){
-    game.addScore(score,"center");
+    game.addScore(just ? (score * JUST_MULTI) : score,"center",just ? JUST_MULTI : 0);
   }
 }
 

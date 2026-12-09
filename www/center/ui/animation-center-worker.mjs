@@ -81,6 +81,9 @@ const CHICKEN_IMAGE = "/img/chicken.png";
 
 const BG_LINES_MIN = 4;                  // 集中線の本数(出すたびに、この範囲から乱数で決める。もとは 48本)
 const BG_LINES_MAX = 8;
+const BG_LINES_MANY_MIN = 16;            // リズムにちょうど合ったときの本数
+const BG_LINES_MANY_MAX = 24;
+const JUST_PX = 256;                     // リズムにちょうど合ったときに出す、丸い画像の大きさ(テクスチャの一辺)
 const BG_LINES_ALPHA = 0.7;              // 集中線の濃さ(1 = 透けない)
 const BG_REDRAW_MS = 120 * STEP_MS;      // 集中線を描き直すまで
 const BG_ROTATION_SPEED = 0.05;
@@ -120,11 +123,13 @@ let bgVfx = null;      // 曲が鳴っている間の VFX(bg-vfx.mjs)
 let grpContainer = null;
 let linesOn = false;
 let linesMs = 0;
+let linesMany = false;
 
 // 顔・うんち
 let faceContainer = null;
 let kusoContainer = null;
 let setSpr = {};      // セット名 -> {faces: [Sprite], misses: [Sprite]}
+let justSpr = null;   // リズムにちょうど合ったときに出す、丸く切り抜いた画像
 let nowFace = null;   // いま出している当たりの Sprite
 let nowKuso = null;   // いま出しているはずれの Sprite
 let faceTex = [];     // ゲスト用
@@ -359,11 +364,15 @@ function drawBgLine(){
   grpContainer.addChild(line);
 }
 
-function startBgLines(){
+// many: 多く出す(リズムにちょうど合ったとき)
+function startBgLines(many){
   linesOn = true;
   linesMs = 0;
+  linesMany = (many === true);
   clearBgLines();
-  let n = BG_LINES_MIN + Math.floor(Math.random() * (BG_LINES_MAX - BG_LINES_MIN + 1));
+  let min = linesMany? BG_LINES_MANY_MIN : BG_LINES_MIN;
+  let max = linesMany? BG_LINES_MANY_MAX : BG_LINES_MAX;
+  let n = min + Math.floor(Math.random() * (max - min + 1));
   for(let cnt=0;cnt<n;cnt++){
     drawBgLine();
   }
@@ -379,7 +388,7 @@ function updateBgLines(ms, k){
   if(!linesOn) return;
   linesMs += ms;
   if(linesMs > BG_REDRAW_MS){
-    startBgLines();
+    startBgLines(linesMany);
   }else{
     grpContainer.rotation += BG_ROTATION_SPEED * k;
   }
@@ -428,11 +437,45 @@ function spin(spr, k){
   spr.scale.set(spr.scale.x + (spr.base * 0.1 * k));
 }
 
-function addFace(index, setName){
+// 曲のもとにした 64x64 の画像を丸く切り抜いて、リズムにちょうど合ったときに出す絵にする
+function makeJust(rgba){
+  if(nowFace === justSpr) removeFace();
+  if(justSpr != null){
+    justSpr.destroy({texture: true, textureSource: true});
+    justSpr = null;
+  }
+  if(rgba == null) return;
+  let src = new OffscreenCanvas(64, 64);
+  src.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(rgba), 64, 64), 0, 0);
+  let cv = new OffscreenCanvas(JUST_PX, JUST_PX);
+  let g = cv.getContext("2d");
+  let r = JUST_PX / 2;
+  g.imageSmoothingEnabled = false;
+  g.save();
+  g.beginPath();
+  g.arc(r, r, r - 2, 0, Math.PI * 2);
+  g.clip();
+  g.drawImage(src, 0, 0, JUST_PX, JUST_PX);
+  g.restore();
+  // 白いふち
+  g.lineWidth = 12;
+  g.strokeStyle = "#fff";
+  g.beginPath();
+  g.arc(r, r, r - 7, 0, Math.PI * 2);
+  g.stroke();
+  justSpr = new Sprite(Texture.from(cv));
+  justSpr.anchor.set(0.5);
+  justSpr.base = FACE_PX / JUST_PX;
+  justSpr.scale.set(justSpr.base);
+  justSpr.speed = 0;
+}
+
+// just: 食べものの絵の代わりに、丸く切り抜いた画像を出す(まだ作っていなければ、食べものの絵のまま)
+function addFace(index, setName, just){
   let list = pickSet(setName).faces;
   if((index == undefined) || (index < 0) || (index >= list.length)) return;
   removeFace();
-  nowFace = list[index];
+  nowFace = ((just === true) && (justSpr != null))? justSpr : list[index];
   nowFace.speed = Math.random() * 0.2;
   faceContainer.addChild(nowFace);
 }
@@ -597,6 +640,7 @@ function initCountDown(){
 // 次に文字が替わるとき(3)に消える。
 function showTitle(rgba){
   hideTitle();
+  makeJust(rgba);
   let size = 64;
   let cv = new OffscreenCanvas(size, size);
   cv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(rgba), size, size), 0, 0);
@@ -701,7 +745,9 @@ function setScore(score){
   scoreDirty = true;
 }
 
-function showAddScore(score){
+// big: リズムにちょうど合ったときの倍率(score はもう掛けてある値。ふつうは 0)。
+// 文字の大きさは、掛ける前の点数で決めた大きさの 2倍にする(画面の幅には収める)
+function showAddScore(score, big){
   if(score >= 0){
     addScoreText.text = "+" + score;
     addScoreText.style.fill = 0x30FFA0;
@@ -709,7 +755,7 @@ function showAddScore(score){
     addScoreText.text = String(score);
     addScoreText.style.fill = 0xFF0000;
   }
-  let check = Math.abs(score);
+  let check = Math.abs(score) / ((big > 0)? big : 1);
   let scale = 0.3;
   if(check >= 1000){
     scale = 2;
@@ -720,7 +766,10 @@ function showAddScore(score){
   }else if(check >= 50){
     scale = 0.6;
   }
-  addScoreText.scale.set(scale);
+  if(big > 0) scale *= 2;
+  addScoreText.scale.set(1);
+  let fit = (W * 0.9) / Math.max(1, addScoreText.width);   // 画面の幅の 9割に収まる倍率
+  addScoreText.scale.set(Math.min(scale, fit));
   addScoreText.visible = true;
   addScoreMs = ADDSCORE_MS;
 }
@@ -941,9 +990,9 @@ function handle(data){
   case "setBg": setBg(data.url, data.seq); break;
   case "vfxSync": bgVfx.sync(data, bgTex, bgSprite); break;
   case "vfxStop": bgVfx.stop(bgSprite); break;
-  case "startBgLines": startBgLines(); break;
+  case "startBgLines": startBgLines(data.many); break;
   case "stopBgLines": stopBgLines(); break;
-  case "addFace": addFace(data.index, data.set); break;
+  case "addFace": addFace(data.index, data.set, data.just); break;
   case "removeFace": removeFace(); break;
   case "addKuso": addKuso(data.index, data.set); break;
   case "removeKuso": removeKuso(); break;
@@ -955,7 +1004,7 @@ function handle(data){
   case "playStart": showPlaying(data.sec); break;
   case "playTime": setPlayTime(data.sec); break;
   case "score": setScore(data.score); break;
-  case "addScore": showAddScore(data.score); break;
+  case "addScore": showAddScore(data.score, data.big); break;
   case "playEnd": hidePlaying(); break;
   case "result": showResult(data.score, data.rank); break;
   case "resultEnd": hideResult(); break;

@@ -147,14 +147,15 @@ class game{
     }
   }
   // mode: "center"(展示のコントローラー。加点を大きく出す) / "guest"(スマホ。得点だけ足す)
-  addScore(score, mode){
+  // big: リズムにちょうど合ったときの倍率(score はもう掛けてある値)。加点の文字を倍の大きさで出す。ふつうは 0
+  addScore(score, mode, big){
     if(DEB) console.log("game.addScore() score=" + score);
     this.score += score;
     this.anim.setScore(this.score);
     if(mode == "guest"){
       return;
     }
-    this.anim.showAddScore(score);
+    this.anim.showAddScore(score, (big > 0)? big : 0);
   }
 
   /////////////////////////////////////
