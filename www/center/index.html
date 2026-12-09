@@ -260,6 +260,14 @@ html,body {
   height:20px;
   display: flex;
 }
+#canDelayWrap{
+  position:absolute;
+  bottom:300px;
+  left:10px;
+  width:120px;
+  height:20px;
+  display: flex;
+}
 #canModeWrap{
   position:absolute;
   bottom:150px;
@@ -276,7 +284,7 @@ html,body {
   height:20px;
   display: flex;
 }
-#canModeValue{
+#canModeValue,#canDelayValue{
   background-color: white;
   color:black;
   width:50px;
@@ -437,6 +445,10 @@ html,body {
   <div id="spongeConnWrap">
     <div class="label">スポ接</div>
     <div id="spongeConnValue">❌</div>
+  </div>
+  <div id="canDelayWrap">
+    <div class="label">缶遅延</div>
+    <div id="canDelayValue">0</div>
   </div>
   <div id="canModeWrap">
     <div class="label">缶出力</div>
@@ -923,8 +935,33 @@ document.body.onkeydown = function(ev){
   case 67: toggleCanMode(); break; // c
   case 69: resetGame(); break; // e
   case 82: uirank.click(); break; // r
+  case 83: stepCanDelay(ev.shiftKey ? -1 : 1); break; // s / Shift+s
   default:break;
   }
+}
+
+// 缶を叩く合図(MIDI)を遅らせる量(ms)。MIDI は WebAudio の音より早く届くので、缶の音と
+// スピーカーの音がそろうように合わせる(RG の STim と同じ)。s で +10、Shift+s で -10。値は端末に覚えておく
+import CanOut from "/libs/canout.mjs";
+const CAN_DELAY_STEP = 10;
+const CAN_DELAY_MAX = 400;
+const CAN_DELAY_KEY = "umakamon2.canDelay";
+const $canDelayValue = document.querySelector('#canDelayValue');
+function setCanDelay(ms){
+  ms = Math.min(CAN_DELAY_MAX, Math.max(0, Math.round(Number(ms) || 0)));
+  CanOut.setSyncTime(ms);
+  $canDelayValue.innerHTML = ms;
+  try{
+    localStorage.setItem(CAN_DELAY_KEY, String(ms));
+  }catch(e){}
+}
+function stepCanDelay(dir){
+  setCanDelay(CanOut.getSyncTime() + (dir * CAN_DELAY_STEP));
+}
+try{
+  setCanDelay(localStorage.getItem(CAN_DELAY_KEY));
+}catch(e){
+  setCanDelay(0);
 }
 
 function toggleCanMode(){

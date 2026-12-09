@@ -6,6 +6,10 @@ import pomidi from "./pomidi.mjs";
 
 const canNoteNums = [36,38,40,41,43,45,47,48];
 
+// umakamon2: 缶を叩く合図(MIDI)を遅らせる量(ms)。MIDI は WebAudio の音より早く届くので、そのぶんを合わせる。
+// RG の STim(cansPlayer2.mjs の syncTime)と同じ役目。CanOut を複数作っても同じ値を使う。
+let syncTime = 0;
+
 class CanOut{
   constructor(){
     this.midi = null;
@@ -25,6 +29,12 @@ class CanOut{
     }else{
       return this;
     }
+  }
+  static setSyncTime(ms){
+    syncTime = Math.max(0, Number(ms) || 0);
+  }
+  static getSyncTime(){
+    return syncTime;
   }
   setOnChange(func){
     this.onchange = func;
@@ -49,7 +59,15 @@ class CanOut{
       this.onchange(this.deviceNames);
     }
   }
+  // 缶を叩く。遅らせる量(syncTime)が入っていれば、そのぶん待ってから送る
   play(index,name){
+    if(syncTime > 0){
+      setTimeout(()=>{ this.#send(index,name); }, syncTime);
+    }else{
+      this.#send(index,name);
+    }
+  }
+  #send(index,name){
     console.log("canout.play() index="+index);
     let target = [];
     let _index = index % canNoteNums.length;
