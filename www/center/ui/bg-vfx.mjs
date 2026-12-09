@@ -30,6 +30,7 @@ const CELL_DOT = 14;         // ドットの間隔(px。同上)
 const CELL_KICK = 0.6;
 const GLYPHS = " .:-=+*#%@"; // 暗い → 明るい
 const GLYPH_PX = 32;
+const DIM = 0.6;             // VFX 中の背景の明るさ(1.0 = もとのまま)。動きで目が疲れないよう抑える
 
 // 場面: [タイルの数, 白黒, ASCII, ドット, 重み]
 const SCENES = [
@@ -121,7 +122,7 @@ void main(void){
     float mk = 1.0 - smoothstep(r - 0.06, r + 0.06, d);
     col.rgb = mix(vec3(0.04), min(col.rgb * 1.3, vec3(1.0)), mk);
   }
-  finalColor = vec4(col.rgb, 1.0);
+  finalColor = vec4(col.rgb * ${DIM.toFixed(3)}, 1.0);
 }
 `;
 
