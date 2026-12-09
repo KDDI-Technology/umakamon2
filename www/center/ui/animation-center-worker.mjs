@@ -81,7 +81,7 @@ const CHICKEN_IMAGE = "/img/chicken.png";
 
 const BG_LINES_MIN = 4;                  // 集中線の本数(出すたびに、この範囲から乱数で決める。もとは 48本)
 const BG_LINES_MAX = 8;
-const BG_LINES_ALPHA = 0.5;              // 集中線の濃さ(1 = 透けない)
+const BG_LINES_ALPHA = 0.7;              // 集中線の濃さ(1 = 透けない)
 const BG_REDRAW_MS = 120 * STEP_MS;      // 集中線を描き直すまで
 const BG_ROTATION_SPEED = 0.05;
 const LINE_COLORS = [
