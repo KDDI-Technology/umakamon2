@@ -899,7 +899,7 @@ bgm.setOnPrepared((info)=>{
 });
 
 // 背景の VFX: 曲が鳴っている間、拍の位置をワーカーへ知らせ続ける(曲が止まったら VFX も止める)。
-// ?vfx=0 で外す。?vfx=ascii / dot / gray / tile / plain で、効果を 1つに固定する(確認用)
+// ?vfx=0 で外す。?vfx=ascii / dot / gray / tile / fine / plain で、効果を 1つに固定する(確認用)
 const VFX_SYNC_MS = 250;
 const vfxForce = new URLSearchParams(location.search).get("vfx");
 let vfxOn = false;

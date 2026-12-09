@@ -5,7 +5,10 @@
 //
 // 曲が鳴っている間だけ、背景画像を 1枚のシェーダーで描き直す(ふだんの背景の Sprite は隠す)。
 //   ・拡大(約 2倍。1.0倍より小さくはしない)、フォーカスの移動、回転 … 拍ごとに行き先を変える
-//   ・タイリング、白黒、ASCII、ドット … 2小節ごとの「場面」で切り替える。場面の最後の拍は、次の場面と 16分で交互に出す
+//   ・タイリング、白黒、ASCII、ドット … 2小節ごとの「場面」で切り替える
+//   ・分割がどんどん細かくなる場面 … 拍ごとに 1 → 2 → 3 → 4 → 6 → 8 → 12 → 16 分割
+//   ・16分ごとの切り替え … 場面の最後の拍(フィルのところ)と、ときどき小節の途中の 1拍で、16分ごとに 4回続けて別の見た目に変える
+//   ・アクセント … ときどき 1フレームだけ、別の見た目(反転など)を挟む
 // 画像の外にはみ出したところは、鏡写しに折り返して埋める(回しても拡大率を下げても、空きが出ない)。
 // 拍の位置は、メインスレッドから届く sync({step, at, stepMs})で知る。
 //   step: 16分音符の番号 / at: その音が鳴る時刻(performance.timeOrigin + performance.now() のミリ秒) / stepMs: 16分の長さ
@@ -30,9 +33,15 @@ const CELL_DOT = 14;         // ドットの間隔(px。同上)
 const CELL_KICK = 0.6;
 const GLYPHS = " .:-=+*#%@"; // 暗い → 明るい
 const GLYPH_PX = 32;
+const DIM_CELL = 0.85;       // ASCII・ドットのときの明るさ(地が黒いぶん、抑える量を減らす)
 const DIM = 0.6;             // VFX 中の背景の明るさ(1.0 = もとのまま)。動きで目が疲れないよう抑える
 
-// 場面: [タイルの数, 白黒, ASCII, ドット, 重み]
+const TILE_STEPS = [1, 2, 3, 4, 6, 8, 12, 16];   // 細かくなっていく場面の、拍ごとの分割数
+const BURST_RATE = 0.3;      // 小節の途中で 16分ごとの切り替えが入る割合(小節あたり)
+const FLASH_RATE = 0.06;     // 16分音符 1つあたり、1フレームの差し込みが入る割合(1小節に 1回くらい)
+const FLASH_FRAMES = 1;      // 差し込む長さ(フレーム)
+
+// 場面: [タイルの数(0 = どんどん細かくなる), 白黒, ASCII, ドット, 重み]
 const SCENES = [
   [1, 0, 0, 0, 3],
   [2, 0, 0, 0, 2],
@@ -43,11 +52,13 @@ const SCENES = [
   [2, 0, 1, 0, 1],
   [1, 1, 0, 1, 1],
   [2, 0, 0, 1, 1],
-  [1, 1, 1, 0, 1]
+  [1, 1, 1, 0, 1],
+  [0, 0, 0, 0, 3],
+  [0, 1, 0, 0, 1]
 ];
 
 // 確認用: 場面を 1つに固定する(?vfx=ascii など)
-const FORCE = { plain: SCENES[0], tile: SCENES[1], gray: SCENES[2], ascii: SCENES[3], dot: SCENES[4] };
+const FORCE = { plain: SCENES[0], tile: SCENES[1], gray: SCENES[2], ascii: SCENES[3], dot: SCENES[4], fine: SCENES[10] };
 
 const VERTEX = `
 in vec2 aPosition;
@@ -83,6 +94,7 @@ uniform float uGray;
 uniform float uAscii;
 uniform float uDot;
 uniform float uCell;
+uniform float uInvert;
 void main(void){
   vec2 pix = vUv * uRes;
   vec2 local = vec2(0.5);
@@ -122,7 +134,10 @@ void main(void){
     float mk = 1.0 - smoothstep(r - 0.06, r + 0.06, d);
     col.rgb = mix(vec3(0.04), min(col.rgb * 1.3, vec3(1.0)), mk);
   }
-  finalColor = vec4(col.rgb * ${DIM.toFixed(3)}, 1.0);
+  col.rgb = mix(col.rgb, vec3(1.0) - col.rgb, uInvert);
+  // ASCII とドットは地が黒くてもともと暗いので、抑える量を減らす
+  float dim = mix(${DIM.toFixed(3)}, ${DIM_CELL.toFixed(3)}, max(uAscii, uDot));
+  finalColor = vec4(col.rgb * dim, 1.0);
 }
 `;
 
@@ -167,6 +182,9 @@ class BgVfx{
     this.H = 1;
     this.failed = false;
     this.force = null;
+    this.lastStep = -1;
+    this.flash = 0;
+    this.flashKind = 0;
   }
   _make(tex){
     this.glyphBmp = makeGlyphs();
@@ -184,7 +202,8 @@ class BgVfx{
           uGray: { value: 0, type: "f32" },
           uAscii: { value: 0, type: "f32" },
           uDot: { value: 0, type: "f32" },
-          uCell: { value: CELL_ASCII, type: "f32" }
+          uCell: { value: CELL_ASCII, type: "f32" },
+          uInvert: { value: 0, type: "f32" }
         },
         uBg: tex.source,
         uGlyph: this.glyphTex.source
@@ -256,6 +275,14 @@ class BgVfx{
     if((sc > 1)&&(idx == pick(sc - 1))) idx = (idx + 1) % SCENES.length;   // 前の場面と同じにはしない
     return SCENES[idx];
   }
+  // 16分ごとの切り替え用: step ごとに違う場面(直前の step と同じにはしない)
+  _any(step){
+    if(this.force != null) return this.force;
+    let idx = (n) => Math.floor(hash((n * 13.7) + this.seed + 83) * SCENES.length) % SCENES.length;
+    let i = idx(step);
+    if(i == idx(step - 1)) i = (i + 1) % SCENES.length;
+    return SCENES[i];
+  }
   // 毎フレーム呼ぶ
   update(){
     if(!this.on || (this.sync_ == null) || (this.filter == null)) return;
@@ -286,15 +313,47 @@ class BgVfx{
         rot = mix(ro(beat - 1), ro(beat), e);
       }
     }
-    // 場面。最後の拍は、次の場面と 16分ごとに交互に出す
+    // 場面。最後の拍(フィルのところ)と、ときどき小節の途中の 1拍は、16分ごとに 4回続けて変える
+    let stepI = Math.floor(s);
     let scene = this._scene(sc);
     let inLastBeat = ((bar % SCENE_BARS) == (SCENE_BARS - 1)) && ((beat % 4) == 3);
-    if(inLastBeat && ((Math.floor(s) % 2) == 1)) scene = this._scene(sc + 1);
+    let burstBeat = 1 + Math.floor(hash((bar * 4.1) + seed + 67) * 2);   // 2拍目か 3拍目
+    let inBurst = (sc > 0) && (hash((bar * 8.9) + seed + 71) < BURST_RATE) && ((beat % 4) == burstBeat);
+    if(inLastBeat || inBurst) scene = this._any(stepI);
+    // 分割数。0 の場面は、拍ごとに細かくなっていく
+    let tile = scene[0];
+    if(tile == 0){
+      let b = beat - (sc * SCENE_BARS * 4);
+      tile = (inLastBeat || inBurst)? 4 : TILE_STEPS[Math.min(Math.max(b, 0), TILE_STEPS.length - 1)];
+    }
+    // アクセント: 16分の頭で、ときどき 1フレームだけ別の見た目を挟む
+    if(stepI != this.lastStep){
+      this.lastStep = stepI;
+      if((sc > 0) && (hash((stepI * 3.3) + seed + 97) < FLASH_RATE)){
+        this.flash = FLASH_FRAMES;
+        this.flashKind = Math.floor(hash((stepI * 5.1) + seed + 101) * 3);
+      }
+    }
+    let invert = 0;
+    if(this.flash > 0){
+      this.flash --;
+      if(this.flashKind == 0){
+        invert = 1;                       // 色の反転
+      }else if(this.flashKind == 1){
+        scene = this._any(stepI + 7);     // 別の場面 + 反転
+        tile = (scene[0] == 0)? 4 : scene[0];
+        invert = 1;
+      }else{
+        tile = 8;                         // 細かい分割 + 寄り
+        zoom *= 1.5;
+      }
+    }
     let u = this.filter.resources.vfxUniforms.uniforms;
     u.uZoom = zoom;
     u.uFocus = [mix(fx(beat - 1), fx(beat), e), mix(fy(beat - 1), fy(beat), e)];
     u.uRot = rot;
-    u.uTile = scene[0];
+    u.uTile = tile;
+    u.uInvert = invert;
     u.uGray = scene[1];
     u.uAscii = scene[2];
     u.uDot = scene[3];
