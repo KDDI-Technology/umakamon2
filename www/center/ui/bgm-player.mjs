@@ -18,7 +18,7 @@ const DEB = false;
 // ベースのフィルターワーク(bgm-bassfx.mjs)。URL に ?bassfx=0 を付けると外す(聞き比べ用)
 const BASS_FX = (new URLSearchParams(location.search).get("bassfx") != "0");
 
-const LEVEL = 0.7;          // BGM 全体の音量(叩いたときの音より控えめにする)
+const LEVEL = 0.55;         // BGM 全体の音量(叩いたときの音より控えめにする)
 // RG の画面(2026/rg/index.html)のミキサーのフェーダーの初期値(使わないトラックは 0)
 const MIX = { cans: 0, arp: 0.8, bass: 1.4, drums: 1.6, chord: 1.0, ambient: 0, lead: 0 };
 const MUTE = { cans: true, ambient: true, lead: true };
