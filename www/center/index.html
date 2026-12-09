@@ -831,6 +831,28 @@ game.setSocket(socket);
 game.setOnGameStatusChange(onGameStatusChange);
 
 ///////////////////////////////////////////////////////////////////////
+// BGM(スタートを押した瞬間のカメラの映像から、カウントダウンの間に曲を用意する)
+import Bgm from "./ui/bgm.mjs";
+const bgm = new Bgm();
+await bgm.init();
+bgm.setOnPrepared((info)=>{
+  console.log("bgm: "+((info.error != null)? ("NG "+info.error) : (info.genre+" bpm="+info.bpm+" "+info.ending))
+    +" camera="+info.camera+" effects="+info.effects.join("+")
+    +" image="+info.imageMs+"ms song="+info.songMs+"ms preload="+info.preloadMs+"ms ("+info.preloaded+"/"+info.urls+")");
+  // ?bgm で開くと、曲のもとにした 64x64 の画像を左上に出す(確認用)
+  if(new URLSearchParams(location.search).has("bgm")){
+    let $c = document.querySelector("#bgmDebug");
+    if($c == null){
+      $c = document.createElement("canvas");
+      $c.id = "bgmDebug";
+      $c.style.cssText = "position:fixed;left:8px;top:110px;width:128px;height:128px;image-rendering:pixelated;z-index:100;border:2px solid white;";
+      document.body.appendChild($c);
+    }
+    bgm.image.draw($c, info.rgba);
+  }
+});
+
+///////////////////////////////////////////////////////////////////////
 // Loading Completed
 
 $loading.innerHTML = "ロードがおわりました！ <br>下のボタンを押してね！ ↓↓↓";
@@ -869,6 +891,8 @@ function toggleCanMode(){
 function gameStart(){
   if(game.getStatus() == 0){
     game.start();
+    // カウントダウンの間に、いまのカメラの映像から BGM を用意する(待たない)
+    bgm.prepare();
   }
 }
 

@@ -30,18 +30,10 @@ npm start
 - `www/center/ui/controller-map.mjs` : 入力（コントローラー）ごとに、出す絵のセット（長崎の食べもの / 寿司）を決める表
 - `www/wav/sushi/` : 寿司セットの音（RG の音素材からコピーした 32 音。一覧は `sounds.json`）
 - `www/center/soundtest/` : 寿司セットの音の聞き比べページ
+- `www/center/ui/bgm.mjs` / `bgm-image.mjs` : ゲーム開始の瞬間のカメラの映像から 64x64 の画像を作り、カウントダウンの間に曲を作るサーバー（rg-lite。既定 `http://localhost:3190`、`?rglite=<URL>` で変更）から曲データを受け取る。`?bgm` で開くと、もとにした画像を画面に出す
 - `www/dependencies/` : 外部からコピーしたファイル
 
 `localhost:3180/center/?fps` で開くと、Worker の描画フレームレートをコンソールに出します。
-
-## 顔検出の評価ページ
-
-`localhost:3180/center/facetest/` で、Chrome の FaceDetector と MediaPipe の FaceDetector を同じ映像・同じ画像で比べられます。
-顔は動物の顔（ゲストアプリのユーザー登録と同じジェネレータ）で隠して表示します。画像はブラウザの中だけで処理し、送信も保存もしません。
-
-- Chrome の FaceDetector は `chrome://flags/#enable-experimental-web-platform-features` を Enabled にすると使えます。
-- MediaPipe は npm の `@mediapipe/tasks-vision` をサーバーから配ります（`npm install` が必要）。モデルは `www/dependencies/mediapipe-models/` にあります。
-- 共通の処理は `www/center/ui/facemask.mjs` です。
 
 ## ライセンス
 
