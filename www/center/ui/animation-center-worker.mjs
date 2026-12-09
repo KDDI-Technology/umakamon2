@@ -79,7 +79,8 @@ const FACES = [
 
 const CHICKEN_IMAGE = "/img/chicken.png";
 
-const BG_LINES = 18;                     // 集中線の本数(もとは 48。後ろの背景が見えるよう間引いた)
+const BG_LINES_MIN = 4;                  // 集中線の本数(出すたびに、この範囲から乱数で決める。もとは 48本)
+const BG_LINES_MAX = 8;
 const BG_LINES_ALPHA = 0.5;              // 集中線の濃さ(1 = 透けない)
 const BG_REDRAW_MS = 120 * STEP_MS;      // 集中線を描き直すまで
 const BG_ROTATION_SPEED = 0.05;
@@ -119,7 +120,6 @@ let bgVfx = null;      // 曲が鳴っている間の VFX(bg-vfx.mjs)
 let grpContainer = null;
 let linesOn = false;
 let linesMs = 0;
-let rotateCnt = 0;
 
 // 顔・うんち
 let faceContainer = null;
@@ -350,13 +350,12 @@ function clearBgLines(){
 }
 
 function drawBgLine(){
-  rotateCnt += 1;
   let size = Math.max(W, H) * 1.5;
   let color = LINE_COLORS[Math.floor(Math.random() * LINE_COLORS.length)];
   let line = new Graphics();
   line.poly([0, 0, size, -150, size, 150]).fill(color);
   line.position.set(W / 2, H / 2);
-  line.rotation = rotateCnt;
+  line.rotation = Math.random() * Math.PI * 2;   // 向きは乱数(等間隔にしない)
   grpContainer.addChild(line);
 }
 
@@ -364,7 +363,8 @@ function startBgLines(){
   linesOn = true;
   linesMs = 0;
   clearBgLines();
-  for(let cnt=0;cnt<BG_LINES;cnt++){
+  let n = BG_LINES_MIN + Math.floor(Math.random() * (BG_LINES_MAX - BG_LINES_MIN + 1));
+  for(let cnt=0;cnt<n;cnt++){
     drawBgLine();
   }
 }
