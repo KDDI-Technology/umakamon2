@@ -13,6 +13,7 @@ import {
   Application, Container, Graphics, Sprite, Text, Texture
 } from "/dependencies/pixi-v8-webworker.min.mjs";
 import BgVfx from "./bg-vfx.mjs";
+import VfxHost from "/dependencies/rg/vfx/vfxHost.mjs";
 
 const DEB = false;
 
@@ -119,6 +120,10 @@ let bgTex = null;
 let bgBmp = null;
 let bgSeq = -1;
 let bgVfx = null;      // 曲が鳴っている間の VFX(bg-vfx.mjs)
+// RG の VFX(/dependencies/rg/vfx/)。RG と同じホスト(vfxHost.mjs)を載せ、RG で作った VFX をそのまま動かす。
+// VFX は sceneRoot(背景と、その上の VFX のレイヤー)の中に描く。集中線・顔・得点・ランキングは、その上に重なる
+let sceneRoot = null;
+let vfxHost = null;
 
 // 集中線
 let grpContainer = null;
@@ -241,6 +246,7 @@ async function init(data){
 
   // 重ねる順(下から): 背景画像 / 集中線 / 顔 / うんち / チキン / ゲスト / ゲームの表示 / ランキング
   initBg();
+  initRgVfx();
   initBgLines();
   await initFaces();
   await initKusos();
@@ -267,6 +273,7 @@ async function init(data){
     let ms = Math.min(Math.max(ticker.elapsedMS, 0), 200);
     let k = ms / STEP_MS;
     bgVfx.update();
+    updateRgVfx();
     updateBgLines(ms, k);
     updateFaces(k);
     updateKusos(k);
@@ -284,10 +291,40 @@ async function init(data){
 // 背景画像(もとは #pixi_wrapper の CSS background。録画に入るように canvas の中で描く)
 
 function initBg(){
+  sceneRoot = new Container();
+  app.stage.addChild(sceneRoot);
   bgContainer = new Container();
-  app.stage.addChild(bgContainer);
+  sceneRoot.addChild(bgContainer);
   bgVfx = new BgVfx(bgContainer);
   bgVfx.resize(W, H);
+}
+
+// RG の VFX のホスト。RG の worker(animation-v8-worker.mjs)と同じ呼び方をする。
+// ホストは渡した app の stage を「シーン」として扱う(中身を root へ移し、その上に VFX のレイヤーを足す)ので、
+// stage だけを sceneRoot に差し替えた app を渡す。こうすると VFX は背景のすぐ上に出て、ゲームの表示の下になる。
+// layers.main は背景(RG の scene.mjs のような static layer = "main" の VFX が操作する相手)
+function initRgVfx(){
+  let sceneApp = Object.create(app, {stage: {value: sceneRoot}});
+  vfxHost = new VfxHost(sceneApp, {
+    width: W,
+    height: H,
+    baseURL: self.location.origin + "/center/",
+    post: (m) => self.postMessage(m),
+    layers: {main: {container: bgContainer, fade: "revert", shade: true}}
+  });
+}
+
+// 毎フレーム。曲の16分カウンタ(拍の表示と同じ時計)を渡す。曲が鳴っていなければ null。
+// 出力レベルとドラムの回数(RG では拍時計の SharedArrayBuffer から読む)は、ここでは渡せない(level() は null、hit() は呼ばれない)
+function updateRgVfx(){
+  if(vfxHost == null) return;
+  let step = null;
+  if(beatSync != null){
+    step = Math.floor(beatSync.step + (((performance.timeOrigin + performance.now()) - beatSync.at) / beatSync.stepMs));
+    if(step < 0) step = 0;
+  }
+  vfxHost.update(step, null, null);
+  vfxHost.applyStageFilters(sceneRoot, []);
 }
 
 // CSS の background-size: cover / background-position: center と同じ置き方
@@ -1004,6 +1041,7 @@ function resize(w, h){
     app.renderer.resize(W, H);
     layoutBg();
     bgVfx.resize(W, H);
+    if(vfxHost != null) vfxHost.resize(W, H);
     layoutBgLines();
     faceContainer.position.set(W / 2, H / 2);
     kusoContainer.position.set(W / 2, H / 2);
@@ -1108,6 +1146,9 @@ function handle(data){
   case "vfxStop":
     bgVfx.stop(bgSprite);
     stopBeat();
+    break;
+  case "vfx":
+    if(vfxHost != null) vfxHost.handle(data);
     break;
   case "startBgLines": startBgLines(data.level); break;
   case "stopBgLines": stopBgLines(); break;

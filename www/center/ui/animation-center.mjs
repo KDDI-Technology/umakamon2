@@ -59,6 +59,9 @@ class animation{
         case "fps":
           if(this.onFPS != null) this.onFPS(data.value);
           break;
+        case "vfx":
+          if(this.onVfx != null) this.onVfx(data);
+          break;
         case "bgApplied":
           if(data.seq in this.bgWait){
             this.bgWait[data.seq](data.ok);
@@ -119,6 +122,10 @@ class animation{
   // 背景の VFX と拍の表示。曲の拍の位置を知らせる(最初の 1回で始まる)。clock: {step, at, stepMs}。force が "0" なら VFX は出さない
   vfxSync(clock, force){ this._post({type: "vfxSync", step: clock.step, at: clock.at, stepMs: clock.stepMs, force: force}); }
   vfxStop(){ this._post({type: "vfxStop"}); }
+  // RG の VFX(/dependencies/rg/vfx/)への指示と、ワーカーからの通知。RG の animation-v8.mjs と同じ名前にしてあり、
+  // RG の vfxController.mjs がそのまま使う。msg = {cmd, ...}
+  vfx(msg){ this._post(Object.assign({type: "vfx"}, msg)); }
+  setOnVfx(func){ this.onVfx = func; }
   // level: 0 = 少なく(ふつう) / 1 = 多く(リズムに合った) / 2 = 透けない線で画面を埋める(続けて合った)
   startBgLines(level){ this._post({type: "startBgLines", level: (level > 0)? level : 0}); }
   stopBgLines(){ this._post({type: "stopBgLines"}); }

@@ -74,6 +74,31 @@ center が録った動画は、サーバーの `movies/`（git の管理外）�
 - 動画の受け取り（`PUT /center/api/movie/<ID>`）は BASIC 認証の内側、再生ページと動画の配信（`/movie/`、`/movie/file/<ID>`）は認証なしです。
 - 録画できない環境（`MediaRecorder` が mp4 にも webm にも対応していない）では、録画も QR コードも出ません。
 
+## RG の VFX
+
+RG（TripArts Music）で作った VFX を、書き換えずに取り込めるようにしてあります。RG と同じホスト（`vfxHost.mjs`）と操作役（`vfxController.mjs`）を `www/dependencies/rg/vfx/` に置き、描画のワーカーに載せています。VFX の書き方の決まり（1 ファイル 1 クラス。`constructor(ctx)` / `container` / `init` / `start` / `stop` / `update(dt)` / `tick` など）は、`www/dependencies/rg/vfx/sample.mjs` の先頭のコメントのとおりで、RG と同じです。
+
+取り込む手順:
+
+1. RG の `2026/libs/vfx/` から、VFX のファイル（と、それが読むデータ。例: `data/`）を `www/dependencies/rg/vfx/` へコピーする。
+2. ファイルの先頭に `(C)2026 D.F.Mac. @TripArts Music` と、コピー元を書く（中身は変えない）。
+3. `www/dependencies/rg/vfx/vfxList.mjs` の `VFX_LIST` に `番号: "ファイル名"` を足す（番号は RG と同じにしておく）。
+4. `?rgvfx=番号`（複数は `?rgvfx=4,12`）を付けて center を開き、ゲームを始めると、曲の間だけ出る。
+5. 展示で出すなら、`www/center/index.html` の `RGVFX_SONG` に番号を書く。
+
+RG のホストを新しくするときは、`vfxHost.mjs` と `vfxController.mjs` を RG から上書きします（どちらも無改変。先頭の 2 行のコメントだけ足してある）。
+
+このアプリでの扱い:
+
+- VFX は、背景のすぐ上、集中線・食べもの・得点・ランキングの下に出ます。画面全体のフィルタ（`stageFilter`。例: RG の `mono.mjs`）も、背景と VFX にだけ掛かります。
+- 曲が始まると `start`、曲が止まるとすぐに消します（RG と同じ）。
+- `static layer = "main"` の VFX（RG の `scene.mjs` など）は、背景を操作します。RG の `"fish"` と `"circle"` のレイヤーはありません（その VFX は何もしません）。
+- `tick(step, count)` には、曲の 16 分のカウンタが届きます。
+- **届かないもの**: 出力レベル（`ctx.level()` は `null`）と、ドラムの合図（`hit()` は呼ばれません）。RG ではどちらも拍時計の SharedArrayBuffer から読みますが、このアプリではそれを使える設定（cross-origin isolation）にしていません。
+- ノブは `vfxController` の `setKnob(index, value)` で動かせますが、つないでいるコントローラーはありません（初期値のまま出ます）。
+- RG の VFX は `../deps/pixi-v8-webworker.min.mjs` を読みます。`www/dependencies/rg/deps/pixi-v8-webworker.min.mjs` が、本体の Pixi を出し直しています（Pixi は 1 つのまま）。
+- 背景の VFX（`www/center/ui/bg-vfx.mjs`。拡大・タイル・ASCII など）は、このアプリのもので、RG の決まりには沿っていません。RG の VFX とは別に動き、重ねて出せます。
+
 ## ランキングの保存とリセット
 
 ランキング（center の得点トップ10、ゲストの得点と過去30分のランキング、ゲストの登録）は、サーバーの `data/ranking.json`（git の管理外。`.env` の `RANK_FILE` で変えられます）に書きます。サーバーを再起動すると、ここから読み戻します。

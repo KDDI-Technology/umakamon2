@@ -982,14 +982,33 @@ bgm.setOnPrepared((info)=>{
 // ?vfx=0 で VFX を外す(拍の表示は出る)。?vfx=ascii / dot / gray / tile / fine / mosaic / plain で、効果を 1つに固定する(確認用)
 const VFX_SYNC_MS = 250;
 const vfxForce = new URLSearchParams(location.search).get("vfx");
+
+// RG の VFX(/dependencies/rg/vfx/)。RG と同じ vfxController.mjs で操作する。
+// 曲が始まったら RGVFX_SONG の番号を start し、曲が止まったらすぐに消す(RG と同じ)。
+// ?rgvfx=31 や ?rgvfx=4,12 で、その番号に差し替える(確認用)。番号は /dependencies/rg/vfx/vfxList.mjs
+import vfxController from "/dependencies/rg/vfx/vfxController.mjs";
+const RGVFX_SONG = [];   // 曲の間に出す RG の VFX の番号
+const rgVfx = new vfxController(anim);
+const rgVfxInfo = await rgVfx.init();
+console.log("rgvfx: loaded "+rgVfxInfo.loaded.join(",")+((rgVfxInfo.errors.length > 0)? (" errors "+JSON.stringify(rgVfxInfo.errors)) : ""));
+rgVfx.setEnabled(false);
+const rgVfxParam = new URLSearchParams(location.search).get("rgvfx");
+const rgVfxSong = (rgVfxParam != null)? rgVfxParam.split(",").map(Number).filter(Number.isInteger) : RGVFX_SONG;
+if(new URLSearchParams(location.search).has("bgm")) window.rgVfxDebug = rgVfx; // 確認用
+
 let vfxOn = false;
 setInterval(()=>{
   let clock = bgm.clock();
   if(clock != null){
     anim.vfxSync(clock, vfxForce);
+    if(!vfxOn){
+      rgVfx.setEnabled(true);
+      for(let cnt=0;cnt<rgVfxSong.length;cnt++) rgVfx.start(rgVfxSong[cnt]);
+    }
     vfxOn = true;
   }else if(vfxOn){
     anim.vfxStop();
+    rgVfx.setEnabled(false);
     vfxOn = false;
   }
 },VFX_SYNC_MS);
