@@ -988,7 +988,7 @@ const vfxForce = new URLSearchParams(location.search).get("vfx");
 // ?rgvfx=31 や ?rgvfx=4,12 で、その番号に差し替える(確認用)。番号は /dependencies/rg/vfx/vfxList.mjs
 // どちらのファイルも、サーバーが RG から取ってきたものを配る(取れなければ、このリポジトリのコピー)。
 // 読めなくてもゲームは動くようにする(そのときは RG の VFX が出ないだけ)
-const RGVFX_SONG = [];   // 曲の間に出す RG の VFX の番号
+const RGVFX_SONG = [];   // 曲の間に出す RG の VFX の番号(RG の vfxList.mjs の番号)
 let rgVfx = null;
 try{
   const vfxController = (await import("/dependencies/rg/vfx/vfxController.mjs")).default;

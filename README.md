@@ -37,7 +37,7 @@ npm start
 - `www/center/ui/bg-vfx.mjs` : 背景の VFX（ワーカーの中で動く）。曲が鳴っている間だけ、背景画像を 1枚のシェーダーで描き直す。拍ごとに拡大（約 2倍、1.0倍以上）・フォーカスの移動・回転、長さも中身も乱数で決めた区間（1〜8拍）ごとにタイリング・白黒・ASCII・ドットを切り替える（効果なしの区間も混ざる）。分割が細かくなっていく区間（鏡写しのタイルは 16分割まで、ただのタイルは 32 か 64分割までで、タイルごとに明るさが変わる）、16分ごとに 4回続けて変わるところ、1フレームだけの差し込み（反転など）もある。拍の位置は `bgm.clock()` を 250ms ごとにワーカーへ送る。`?vfx=0` で外す、`?vfx=ascii`（`dot` / `gray` / `tile` / `fine` / `mosaic` / `plain`）で効果を 1つに固定
 - `www/center/ui/recorder.mjs` / `movie.mjs` : プレイの録画。カウントダウンの頭からランキングの表示 3 秒までを、canvas の絵とゲームの音（BGM を含む）で mp4 に録り、サーバーへ送る。ランキングと一緒に、再生ページの QR コードを出す
 - `www/movie/` : プレイ動画の再生・保存のページ（`/movie/?id=<ID>`。認証なし。ID は推測できない乱数）
-- `www/dependencies/rg/` : RG（TripArts Music）の player 一式のコピー。BGM を鳴らすのに使う。`audios/player.mjs` だけ 2か所足してある（`umakamon2:` で検索。ベースの音の長さ `bassExpr.sustainDur` と、ベースを 1音鳴らすたびの呼び出し `onBassNote`）
+- `www/dependencies/rg/` : RG（TripArts Music）の player 一式と VFX のコピー（無改変）。ふだんはサーバーが RG から取ってきたものを配り、ここにあるのは予備（下の「RG から読むもの」）
 - `www/pusher/wav/colab` : RG の player が読む場所。`www/wav/colab` へのシンボリックリンク
 - `www/dependencies/` : 外部からコピーしたファイル
 
@@ -70,7 +70,7 @@ center が録った動画は、サーバーの `movies/`（git の管理外）�
 | `MOVIE_DIR` | `./movies` | 動画の保存先 |
 | `MOVIE_KEEP_HOURS` | `24` | これより古い動画は自動で消す（10 分ごとに確認） |
 | `PORT` | `3180` | サーバーのポート |
-| `RG_VFX_SRC` | `https://capp.mz4u.net/libs2026/vfx` | RG の VFX を取ってくる先（上の「RG の VFX」） |
+| `RG_SRC` | `https://capp.mz4u.net/libs2026` | RG のファイルを取ってくる先（「RG から読むもの」） |
 
 - 動画の受け取り（`PUT /center/api/movie/<ID>`）は BASIC 認証の内側、再生ページと動画の配信（`/movie/`、`/movie/file/<ID>`）は認証なしです。
 - 録画できない環境（`MediaRecorder` が mp4 にも webm にも対応していない）では、録画も QR コードも出ません。
@@ -79,29 +79,11 @@ center が録った動画は、サーバーの `movies/`（git の管理外）�
 
 RG（TripArts Music）で作った VFX を、書き換えずに取り込めるようにしてあります。RG と同じホスト（`vfxHost.mjs`）と操作役（`vfxController.mjs`）を `www/dependencies/rg/vfx/` に置き、描画のワーカーに載せています。VFX の書き方の決まり（1 ファイル 1 クラス。`constructor(ctx)` / `container` / `init` / `start` / `stop` / `update(dt)` / `tick` など）は、`www/dependencies/rg/vfx/sample.mjs` の先頭のコメントのとおりで、RG と同じです。
 
-RG が更新されるたびにファイルをコピーしなくて済むように、`/dependencies/rg/vfx/` のファイルは、サーバー（`app.mjs`）が RG から取ってきて配ります。
+VFX のファイルは、サーバーが RG から取ってきて配ります（下の「RG から読むもの」）。RG 側で VFX を足したり直したりすれば、こちらは何もしなくても読み込まれます。
 
-- 取ってくる先は、`.env` の `RG_VFX_SRC` で決めます。
-
-| `RG_VFX_SRC` | 動き |
-|---|---|
-| （書かない） | `https://capp.mz4u.net/libs2026/vfx`（RG の公開している vfx フォルダ）から取る |
-| URL | その URL から取る |
-| フォルダの場所（例: `/home/xxx/ommf2024/2026/libs/vfx`） | サーバーの中のそのフォルダから配る（RG を clone してある場合） |
-| `off` | 取りに行かない。このリポジトリのコピーだけを使う |
-
-- 取ったものは 5 分のあいだ覚えておきます。RG の更新は、5 分以内に、center を再読み込みしたときに反映されます（サーバーを再起動すれば、すぐに反映されます）。
-- RG から取れなかったファイルは、前に取ったものがあればそれを、無ければこのリポジトリのコピー（`www/dependencies/rg/vfx/` の `vfxHost.mjs` / `vfxController.mjs` / `sample.mjs`）を配ります。
-- `vfxList.mjs`（どの VFX を載せるか）だけは、いつもこのリポジトリのものを配ります。RG の VFX を全部読み込むと起動が重くなるので、使うものだけを書きます。
-- ホストや VFX が読めない・途中で失敗するときは、RG の VFX を出さないだけで、ゲームは動きます（コンソールに理由が出ます）。
-
-RG の VFX を新しく使う手順（ファイルのコピーは要りません）:
-
-1. `www/dependencies/rg/vfx/vfxList.mjs` の `VFX_LIST` に `番号: "ファイル名"` を足す（番号とファイル名は RG の `vfxList.mjs` と同じにする）。
-2. `?rgvfx=番号`（複数は `?rgvfx=4,12`）を付けて center を開き、ゲームを始めると、曲の間だけ出る。
-3. 展示で出すなら、`www/center/index.html` の `RGVFX_SONG` に番号を書く。
-
-すでに使っている VFX やホストが RG 側で更新されたときは、何もしなくても反映されます。
+- どの VFX を載せるかの表（`vfxList.mjs`）も RG のものを使うので、RG に載っている VFX は全部読み込まれます。番号も RG と同じです。
+- `?rgvfx=番号`（複数は `?rgvfx=4,12`）を付けて center を開き、ゲームを始めると、曲の間だけ出ます。
+- 展示で出すなら、`www/center/index.html` の `RGVFX_SONG` に番号を書きます（ここだけは、このアプリで決めます）。
 
 このアプリでの扱い:
 
@@ -113,6 +95,38 @@ RG の VFX を新しく使う手順（ファイルのコピーは要りません
 - ノブは `vfxController` の `setKnob(index, value)` で動かせますが、つないでいるコントローラーはありません（初期値のまま出ます）。
 - RG の VFX は `../deps/pixi-v8-webworker.min.mjs` を読みます。`www/dependencies/rg/deps/pixi-v8-webworker.min.mjs` が、本体の Pixi を出し直しています（Pixi は 1 つのまま）。
 - 背景の VFX（`www/center/ui/bg-vfx.mjs`。拡大・タイル・ASCII など）は、このアプリのもので、RG の決まりには沿っていません。RG の VFX とは別に動き、重ねて出せます。
+
+## RG から読むもの
+
+RG（TripArts Music）にあるファイルは、コピーを持ち歩かず、RG から読みます。`/dependencies/rg/` のファイルを、サーバー（`app.mjs`）が RG の公開先から取ってきて配ります。
+
+| 場所 | 中身 |
+|---|---|
+| `/dependencies/rg/audios/` | BGM を鳴らす player と、音源・worklet・wasm |
+| `/dependencies/rg/vfx/` | VFX のホスト・操作役・表・各 VFX と、そのデータ |
+| `/dependencies/rg/deps/pomidi.mjs` | MIDI の読み書き |
+
+取ってくる先は、`.env` の `RG_SRC` で決めます。
+
+| `RG_SRC` | 動き |
+|---|---|
+| （書かない） | `https://capp.mz4u.net/libs2026`（RG の公開している libs フォルダ）から取る |
+| URL | その URL から取る |
+| フォルダの場所（例: `/home/xxx/ommf2024/2026/libs`） | サーバーの中のそのフォルダから配る（RG を clone してある場合） |
+| `off` | 取りに行かない。このリポジトリのコピーだけを使う |
+
+- 取ったものは 5 分のあいだ覚えておきます。RG の更新は、5 分以内に、center を再読み込みしたときに反映されます（サーバーを再起動すれば、すぐに反映されます）。
+- RG から取れなかったファイルは、前に取ったものがあればそれを、無ければこのリポジトリのコピー（`www/dependencies/rg/`。無改変の RG のファイル）を配ります。
+- ブラウザーから RG を直接読まずにサーバーを通すのは、Pixi を 1 つにそろえるため（`/dependencies/rg/deps/pixi-v8-webworker.min.mjs` だけは、このアプリのファイルを配ります）と、worklet・wasm を同じオリジンから読むためです。
+- **展示の間は固定したいとき**は `RG_SRC=off` にします。RG 側の更新が、試す前に展示へ出るのを防げます。
+
+RG から読まないもの:
+
+- 曲を作る部分は rg-lite（別のサーバー）です。
+- `www/libs/` と `www/app/` にある同じ名前のファイル（`posmp2.mjs`、`colabPlayer.mjs` など）は、もとの「ながさき うまかもん」から引き継いだもので、RG のものとは中身が違います。
+- 背景の VFX（`bg-vfx.mjs`）と、ベースのフィルターワーク（`bgm-bassfx.mjs`）は、このアプリのものです。
+
+player は RG のものを書き換えずに使います。このアプリだけの処理（ベースの伸ばす音と、1 音ごとの通知）は、`www/center/ui/bgm-player.mjs` の `_bassHook()` が、ベースの音源の外側から掛けています。player の中の値（`cnt`、`_schedNextTime`、`swing`、`s[nowSeqIdx].seq`）を読んでいるので、RG 側でここが変わったら合わせます。
 
 ## ランキングの保存とリセット
 

@@ -11,12 +11,15 @@
 // 使わないトラック(cans / ambient / lead)は消音する。
 
 import Player from "/dependencies/rg/audios/player.mjs";
+import OdySynth from "/dependencies/rg/audios/odySynth.mjs";
+import MogSynth from "/dependencies/rg/audios/mogSynth.mjs";
 import BassFx from "./bgm-bassfx.mjs";
 
 const DEB = false;
 
 // ベースのフィルターワーク(bgm-bassfx.mjs)。URL に ?bassfx=0 を付けると外す(聞き比べ用)
 const BASS_FX = (new URLSearchParams(location.search).get("bassfx") != "0");
+const BASS_SUS_MAX = 32;   // 伸ばす音の長さの上限(16分の数)
 
 const LEVEL = 0.55;         // BGM 全体の音量(叩いたときの音より控えめにする)
 // RG の画面(2026/rg/index.html)のミキサーのフェーダーの初期値(使わないトラックは 0)
@@ -73,8 +76,62 @@ class bgmPlayer{
       if(seq[cnt].bass != null) seed = (Math.imul(seed, 31) + seq[cnt].bass + cnt) >>> 0;
     }
     fx.setSeed(seed);
-    // player がベースを 1音鳴らすたびに呼ばれる(dependencies/rg/audios/player.mjs に足した呼び出し)
-    p.onBassNote = (at, rel, step, vel) => fx.note(at, rel, step, vel, p.timeIntvl);
+    p.umkBassNote = (at, rel, step, vel) => fx.note(at, rel, step, vel, p.timeIntvl);
+  }
+  // ベースの音源に、このアプリの 2つの処理を外から掛ける。RG の player.mjs は書き換えない(RG から読むため)。
+  //   1. 伸ばす音: bassExpr.sustainDur(16分の数)が 2以上なら、その長さだけ伸ばす(RG の player は 16分×1.5 で切る)
+  //   2. 1音鳴らすたびに p.umkBassNote(attackAt, relAt, step, vel) を呼ぶ(フィルターワーク用)
+  // player は 1音ごとに、同じ 16分の中で triggerAttack() → triggerRelease(時刻) の順に呼ぶ。
+  // attack で音の情報を覚え、すぐ後の release で、切る時刻を差し替える。
+  // player の中の値(cnt = いまの16分、_schedNextTime = その発音時刻、s[nowSeqIdx].seq = 曲データ)を読んでいるので、
+  // RG 側でここが変わったら、この関数を合わせること
+  _bassHook(p){
+    let synth = (p.bass != null)? p.bass.player : null;
+    if((synth == null) || synth.umkHooked) return;
+    synth.umkHooked = true;
+    let attack = synth.triggerAttack.bind(synth);
+    let release = synth.triggerRelease.bind(synth);
+    // 強さ(vel)の引数の位置は音源で違う(player.mjs の呼び方と同じ見分け方)
+    let velAt = ((synth instanceof OdySynth) || (synth instanceof MogSynth))? 7 : 2;
+    let pend = null;
+    synth.triggerAttack = (...args) => {
+      // base = この16分の時刻(スケジューラの値)。next = 発音の時刻(裏拍はスウィングのぶん遅れる。player.mjs の playNote と同じ計算)
+      let base = p._schedNextTime;
+      let next = base;
+      if((p.swing > 0) && ((p.cnt % 2) == 1)) next += p.swing * p.timeIntvl;
+      pend = {at: args[1], vel: args[velAt], step: p.cnt, base: base, next: next};
+      return attack(...args);
+    };
+    synth.triggerRelease = (time, ...rest) => {
+      let n = pend;
+      pend = null;
+      // 曲の進行の中の release でなければ(止めるときなど)、そのまま通す
+      if((n == null) || !Number.isFinite(time) || !Number.isFinite(n.next) || (n.base !== p._schedNextTime) || (n.step !== p.cnt)){
+        return release(time, ...rest);
+      }
+      let rel = time;
+      try{
+        let seq = p.s[p.nowSeqIdx].seq;
+        let ex = seq[n.step].bassExpr;
+        let sus = ((ex != undefined) && (ex.sustainDur >= 2))? Math.min(ex.sustainDur, BASS_SUS_MAX) : 0;
+        if(sus > 0){
+          rel = n.next + (p.timeIntvl * sus);
+          // 次のベースの音の直前で必ず終わらせる(player.mjs と同じ決まり)
+          for(let k = n.step + 1; (k < seq.length) && (k <= (n.step + Math.max(24, sus))); k++){
+            if(seq[k].bass != null){
+              let nextAt = n.next + ((k - n.step) * p.timeIntvl);
+              if(rel > (nextAt - 0.01)) rel = Math.max(n.next + 0.02, nextAt - 0.01);
+              break;
+            }
+          }
+        }
+      }catch(e){
+        rel = time;
+      }
+      let ret = release(rel, ...rest);
+      if(typeof p.umkBassNote == "function") p.umkBassNote(n.at, rel, n.step, n.vel);
+      return ret;
+    };
   }
   // 曲を読み込む(サンプルの読み込みと音源の用意まで)。鳴らせる状態になったら true
   async load(song){
@@ -107,6 +164,7 @@ class bgmPlayer{
       p.setBPM(master.bpm);
       p.loadBass();
       if(BASS_FX) this._bassFx(p, song);
+      this._bassHook(p);
       p.setGainMode(true);
       p.setCansGain(MIX.cans);       p.depCansGain(MIX.cans);
       p.setArpGain(MIX.arp);         p.depArpGain(MIX.arp);

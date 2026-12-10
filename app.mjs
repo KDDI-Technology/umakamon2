@@ -26,12 +26,13 @@ const MOVIE_ID = /^[0-9a-f]{24}$/;
 const MOVIE_EXTS = ["mp4", "webm"];
 const MOVIE_CLEAN_MS = 10 * 60 * 1000;
 
-// RG の VFX(/dependencies/rg/vfx/)。RG が更新されるたびにファイルをコピーしなくて済むように、RG から取ってきて配る。
-// RG_VFX_SRC = RG の vfx フォルダの URL(既定) / サーバーの中のフォルダ(RG を clone してある場合) / "off"(このリポジトリのコピーだけを使う)。
-// 取れなかったファイルは、このリポジトリのコピー(www/dependencies/rg/vfx/)を配る。
-// vfxList.mjs(どの VFX を載せるか)だけは、いつもこのリポジトリのものを配る。
-const RG_VFX_SRC = (process.env.RG_VFX_SRC != undefined)? process.env.RG_VFX_SRC.trim() : "https://capp.mz4u.net/libs2026/vfx";
-const RG_VFX_LOCAL = ["vfxList.mjs"];        // RG から取らないファイル
+// RG のファイル(/dependencies/rg/。player と音源、VFX)。RG にあるものは、RG から取ってきて配る
+// (RG が更新されるたびにファイルをコピーしなくて済むように)。
+// RG_SRC = RG の libs フォルダの URL(既定) / サーバーの中のフォルダ(RG を clone してある場合) / "off"(このリポジトリのコピーだけを使う)。
+// 取れなかったファイルは、このリポジトリのコピー(www/dependencies/rg/)を配る。
+const RG_SRC = (process.env.RG_SRC != undefined)? process.env.RG_SRC.trim() : "https://capp.mz4u.net/libs2026";
+// RG から取らないファイル。deps の Pixi は、本体の Pixi を出し直すこのアプリのファイル(RG のものを配ると Pixi が 2つになる)
+const RG_VFX_LOCAL = ["deps/pixi-v8-webworker.min.mjs"];
 const RG_VFX_TTL_MS = 5 * 60 * 1000;         // RG から取ったものを覚えておく長さ(この間は取り直さない)
 const RG_VFX_TIMEOUT_MS = 5000;
 const RG_VFX_CACHE_MAX = 300;                // 覚えておくファイルの数の上限(超えたら全部忘れる)
@@ -262,14 +263,14 @@ async function resetRanking(){
 }
 
 ///////////////////////////////////////////////////////////////////////
-// RG の VFX を RG から取ってきて配る
+// RG のファイルを RG から取ってきて配る
 
 let rgVfxCache = {};   // key = ファイルの相対パス : {at, body(無ければ null), type}
 
 // RG から 1つ取る。取れたら {body, type}、無い・取れないなら null
 async function fetchRgVfx(rel, type){
   try{
-    let res = await fetch(RG_VFX_SRC.replace(/\/+$/, "")+"/"+rel, {signal: AbortSignal.timeout(RG_VFX_TIMEOUT_MS)});
+    let res = await fetch(RG_SRC.replace(/\/+$/, "")+"/"+rel, {signal: AbortSignal.timeout(RG_VFX_TIMEOUT_MS)});
     if(!res.ok) return null;
     let body = Buffer.from(await res.arrayBuffer());
     if(body.length > RG_VFX_MAX_BYTES) return null;
@@ -280,18 +281,18 @@ async function fetchRgVfx(rel, type){
 }
 
 async function rgVfx(req, res, next){
-  if(((req.method != "GET") && (req.method != "HEAD")) || (RG_VFX_SRC == "") || (RG_VFX_SRC == "off")) return next();
+  if(((req.method != "GET") && (req.method != "HEAD")) || (RG_SRC == "") || (RG_SRC == "off")) return next();
   let rel = decodeURIComponent(req.path).replace(/^\/+/, "");
   let ext = rel.split(".").pop().toLowerCase();
   // 英数字と - _ . / だけ。上のフォルダへは出さない。決まった種類のファイルだけ
   if(!/^[A-Za-z0-9_\-./]+$/.test(rel) || (rel.indexOf("..") >= 0) || !(ext in RG_VFX_TYPES) || (RG_VFX_LOCAL.indexOf(rel) >= 0)) return next();
-  if(!/^https?:\/\//.test(RG_VFX_SRC)){
+  if(!/^https?:\/\//.test(RG_SRC)){
     // サーバーの中のフォルダ
-    let file = path.join(path.resolve(RG_VFX_SRC), rel);
+    let file = path.join(path.resolve(RG_SRC), rel);
     let st = await fsp.stat(file).catch(()=>null);
     if((st == null) || !st.isFile()) return next();
     res.set("Cache-Control", "no-cache");
-    res.set("X-Rg-Vfx", "dir");
+    res.set("X-Rg-Src", "dir");
     return res.sendFile(file);
   }
   let hit = rgVfxCache[rel];
@@ -301,12 +302,12 @@ async function rgVfx(req, res, next){
     if(got != null){
       hit = {at: Date.now(), body: got.body, type: got.type};
       from = "rg";
-      if(rgVfxCache[rel] == undefined) log("rgvfx : "+rel+" from RG ("+got.body.length+" bytes)");
+      if(rgVfxCache[rel] == undefined) log("rg : "+rel+" from RG ("+got.body.length+" bytes)");
     }else if((hit != undefined) && (hit.body != null)){
       hit.at = Date.now();   // 取り直せなかった。前に取ったものを使い続ける
       from = "stale";
     }else{
-      if(hit == undefined) log("rgvfx : "+rel+" not available from RG. use the copy in this repository");
+      if(hit == undefined) log("rg : "+rel+" not available from RG. use the copy in this repository");
       hit = {at: Date.now(), body: null, type: null};
     }
     if(Object.keys(rgVfxCache).length >= RG_VFX_CACHE_MAX) rgVfxCache = {};   // でたらめな名前で増やされないように
@@ -315,7 +316,7 @@ async function rgVfx(req, res, next){
   if(hit.body == null) return next();
   res.set("Content-Type", hit.type);
   res.set("Cache-Control", "no-cache");
-  res.set("X-Rg-Vfx", from);
+  res.set("X-Rg-Src", from);
   res.send(hit.body);
 }
 
@@ -373,7 +374,7 @@ async function runExpressApp() {
       res.sendFile(file);
     }
   });
-  app.use('/dependencies/rg/vfx',rgVfx);
+  app.use('/dependencies/rg',rgVfx);
   app.use('/center',basicAuth,express.static('./www/center'));
   app.use('/',express.static('./www'));
 }
