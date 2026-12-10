@@ -26,6 +26,22 @@ const MOVIE_ID = /^[0-9a-f]{24}$/;
 const MOVIE_EXTS = ["mp4", "webm"];
 const MOVIE_CLEAN_MS = 10 * 60 * 1000;
 
+// RG の VFX(/dependencies/rg/vfx/)。RG が更新されるたびにファイルをコピーしなくて済むように、RG から取ってきて配る。
+// RG_VFX_SRC = RG の vfx フォルダの URL(既定) / サーバーの中のフォルダ(RG を clone してある場合) / "off"(このリポジトリのコピーだけを使う)。
+// 取れなかったファイルは、このリポジトリのコピー(www/dependencies/rg/vfx/)を配る。
+// vfxList.mjs(どの VFX を載せるか)だけは、いつもこのリポジトリのものを配る。
+const RG_VFX_SRC = (process.env.RG_VFX_SRC != undefined)? process.env.RG_VFX_SRC.trim() : "https://capp.mz4u.net/libs2026/vfx";
+const RG_VFX_LOCAL = ["vfxList.mjs"];        // RG から取らないファイル
+const RG_VFX_TTL_MS = 5 * 60 * 1000;         // RG から取ったものを覚えておく長さ(この間は取り直さない)
+const RG_VFX_TIMEOUT_MS = 5000;
+const RG_VFX_CACHE_MAX = 300;                // 覚えておくファイルの数の上限(超えたら全部忘れる)
+const RG_VFX_MAX_BYTES = 20 * 1024 * 1024;
+const RG_VFX_TYPES = {
+  mjs: "application/javascript; charset=UTF-8", js: "application/javascript; charset=UTF-8",
+  json: "application/json; charset=UTF-8", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg",
+  webp: "image/webp", svg: "image/svg+xml", wasm: "application/wasm", txt: "text/plain; charset=UTF-8"
+};
+
 // ランキング。サーバーを止めても消えないように RANK_FILE へ書き、起動のときに読み戻す。
 // 消すのは、center からリセットを頼まれたとき(POST /center/api/ranking/reset)だけ。
 const RANK_FILE = process.env.RANK_FILE || path.join(dirname, "data", "ranking.json");
@@ -245,6 +261,64 @@ async function resetRanking(){
   return ok;
 }
 
+///////////////////////////////////////////////////////////////////////
+// RG の VFX を RG から取ってきて配る
+
+let rgVfxCache = {};   // key = ファイルの相対パス : {at, body(無ければ null), type}
+
+// RG から 1つ取る。取れたら {body, type}、無い・取れないなら null
+async function fetchRgVfx(rel, type){
+  try{
+    let res = await fetch(RG_VFX_SRC.replace(/\/+$/, "")+"/"+rel, {signal: AbortSignal.timeout(RG_VFX_TIMEOUT_MS)});
+    if(!res.ok) return null;
+    let body = Buffer.from(await res.arrayBuffer());
+    if(body.length > RG_VFX_MAX_BYTES) return null;
+    return {body: body, type: type};
+  }catch(err){
+    return null;
+  }
+}
+
+async function rgVfx(req, res, next){
+  if(((req.method != "GET") && (req.method != "HEAD")) || (RG_VFX_SRC == "") || (RG_VFX_SRC == "off")) return next();
+  let rel = decodeURIComponent(req.path).replace(/^\/+/, "");
+  let ext = rel.split(".").pop().toLowerCase();
+  // 英数字と - _ . / だけ。上のフォルダへは出さない。決まった種類のファイルだけ
+  if(!/^[A-Za-z0-9_\-./]+$/.test(rel) || (rel.indexOf("..") >= 0) || !(ext in RG_VFX_TYPES) || (RG_VFX_LOCAL.indexOf(rel) >= 0)) return next();
+  if(!/^https?:\/\//.test(RG_VFX_SRC)){
+    // サーバーの中のフォルダ
+    let file = path.join(path.resolve(RG_VFX_SRC), rel);
+    let st = await fsp.stat(file).catch(()=>null);
+    if((st == null) || !st.isFile()) return next();
+    res.set("Cache-Control", "no-cache");
+    res.set("X-Rg-Vfx", "dir");
+    return res.sendFile(file);
+  }
+  let hit = rgVfxCache[rel];
+  let from = "cache";
+  if((hit == undefined) || ((Date.now() - hit.at) > RG_VFX_TTL_MS)){
+    let got = await fetchRgVfx(rel, RG_VFX_TYPES[ext]);
+    if(got != null){
+      hit = {at: Date.now(), body: got.body, type: got.type};
+      from = "rg";
+      if(rgVfxCache[rel] == undefined) log("rgvfx : "+rel+" from RG ("+got.body.length+" bytes)");
+    }else if((hit != undefined) && (hit.body != null)){
+      hit.at = Date.now();   // 取り直せなかった。前に取ったものを使い続ける
+      from = "stale";
+    }else{
+      if(hit == undefined) log("rgvfx : "+rel+" not available from RG. use the copy in this repository");
+      hit = {at: Date.now(), body: null, type: null};
+    }
+    if(Object.keys(rgVfxCache).length >= RG_VFX_CACHE_MAX) rgVfxCache = {};   // でたらめな名前で増やされないように
+    rgVfxCache[rel] = hit;
+  }
+  if(hit.body == null) return next();
+  res.set("Content-Type", hit.type);
+  res.set("Cache-Control", "no-cache");
+  res.set("X-Rg-Vfx", from);
+  res.send(hit.body);
+}
+
 function basicAuth(req, res, next){
   const user = auth(req);
   const validUser = process.env.BASIC_USER;
@@ -299,6 +373,7 @@ async function runExpressApp() {
       res.sendFile(file);
     }
   });
+  app.use('/dependencies/rg/vfx',rgVfx);
   app.use('/center',basicAuth,express.static('./www/center'));
   app.use('/',express.static('./www'));
 }

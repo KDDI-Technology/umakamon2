@@ -13,7 +13,6 @@ import {
   Application, Container, Graphics, Sprite, Text, Texture
 } from "/dependencies/pixi-v8-webworker.min.mjs";
 import BgVfx from "./bg-vfx.mjs";
-import VfxHost from "/dependencies/rg/vfx/vfxHost.mjs";
 
 const DEB = false;
 
@@ -122,6 +121,7 @@ let bgSeq = -1;
 let bgVfx = null;      // 曲が鳴っている間の VFX(bg-vfx.mjs)
 // RG の VFX(/dependencies/rg/vfx/)。RG と同じホスト(vfxHost.mjs)を載せ、RG で作った VFX をそのまま動かす。
 // VFX は sceneRoot(背景と、その上の VFX のレイヤー)の中に描く。集中線・顔・得点・ランキングは、その上に重なる
+const RG_VFX_HOST = "/dependencies/rg/vfx/vfxHost.mjs";
 let sceneRoot = null;
 let vfxHost = null;
 
@@ -246,7 +246,7 @@ async function init(data){
 
   // 重ねる順(下から): 背景画像 / 集中線 / 顔 / うんち / チキン / ゲスト / ゲームの表示 / ランキング
   initBg();
-  initRgVfx();
+  await initRgVfx();
   initBgLines();
   await initFaces();
   await initKusos();
@@ -303,15 +303,23 @@ function initBg(){
 // ホストは渡した app の stage を「シーン」として扱う(中身を root へ移し、その上に VFX のレイヤーを足す)ので、
 // stage だけを sceneRoot に差し替えた app を渡す。こうすると VFX は背景のすぐ上に出て、ゲームの表示の下になる。
 // layers.main は背景(RG の scene.mjs のような static layer = "main" の VFX が操作する相手)
-function initRgVfx(){
-  let sceneApp = Object.create(app, {stage: {value: sceneRoot}});
-  vfxHost = new VfxHost(sceneApp, {
-    width: W,
-    height: H,
-    baseURL: self.location.origin + "/center/",
-    post: (m) => self.postMessage(m),
-    layers: {main: {container: bgContainer, fade: "revert", shade: true}}
-  });
+// ホストは RG から取ってきたものを読むので(サーバーが配る)、読めなかったり作れなかったりしても、ゲームは動くようにする
+// (そのときは RG の VFX が出ないだけ)
+async function initRgVfx(){
+  try{
+    let VfxHost = (await import(RG_VFX_HOST)).default;
+    let sceneApp = Object.create(app, {stage: {value: sceneRoot}});
+    vfxHost = new VfxHost(sceneApp, {
+      width: W,
+      height: H,
+      baseURL: self.location.origin + "/center/",
+      post: (m) => self.postMessage(m),
+      layers: {main: {container: bgContainer, fade: "revert", shade: true}}
+    });
+  }catch(err){
+    console.error("animation-center-worker: RG の VFX のホストを用意できない: " + err);
+    vfxHost = null;
+  }
 }
 
 // 毎フレーム。曲の16分カウンタ(拍の表示と同じ時計)を渡す。曲が鳴っていなければ null。
@@ -323,8 +331,15 @@ function updateRgVfx(){
     step = Math.floor(beatSync.step + (((performance.timeOrigin + performance.now()) - beatSync.at) / beatSync.stepMs));
     if(step < 0) step = 0;
   }
-  vfxHost.update(step, null, null);
-  vfxHost.applyStageFilters(sceneRoot, []);
+  try{
+    vfxHost.update(step, null, null);
+    vfxHost.applyStageFilters(sceneRoot, []);
+  }catch(err){
+    // VFX の中で失敗しても、ゲームの描画は止めない。以後、RG の VFX は出さない
+    console.error("animation-center-worker: RG の VFX を止める: " + err);
+    try{ vfxHost.clear(); }catch(e){}
+    vfxHost = null;
+  }
 }
 
 // CSS の background-size: cover / background-position: center と同じ置き方
@@ -1148,7 +1163,12 @@ function handle(data){
     stopBeat();
     break;
   case "vfx":
-    if(vfxHost != null) vfxHost.handle(data);
+    if(vfxHost != null){
+      try{ vfxHost.handle(data); }catch(err){ console.error("animation-center-worker: RG の VFX への指示に失敗: " + err); }
+    }else if(data.cmd == "load"){
+      // ホストが無い。読み込みを待っている側を待たせない
+      self.postMessage({type: "vfx", event: "loaded", loaded: [], errors: [{error: "no host"}], knobs: {}});
+    }
     break;
   case "startBgLines": startBgLines(data.level); break;
   case "stopBgLines": stopBgLines(); break;

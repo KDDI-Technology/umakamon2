@@ -70,6 +70,7 @@ center が録った動画は、サーバーの `movies/`（git の管理外）�
 | `MOVIE_DIR` | `./movies` | 動画の保存先 |
 | `MOVIE_KEEP_HOURS` | `24` | これより古い動画は自動で消す（10 分ごとに確認） |
 | `PORT` | `3180` | サーバーのポート |
+| `RG_VFX_SRC` | `https://capp.mz4u.net/libs2026/vfx` | RG の VFX を取ってくる先（上の「RG の VFX」） |
 
 - 動画の受け取り（`PUT /center/api/movie/<ID>`）は BASIC 認証の内側、再生ページと動画の配信（`/movie/`、`/movie/file/<ID>`）は認証なしです。
 - 録画できない環境（`MediaRecorder` が mp4 にも webm にも対応していない）では、録画も QR コードも出ません。
@@ -78,15 +79,29 @@ center が録った動画は、サーバーの `movies/`（git の管理外）�
 
 RG（TripArts Music）で作った VFX を、書き換えずに取り込めるようにしてあります。RG と同じホスト（`vfxHost.mjs`）と操作役（`vfxController.mjs`）を `www/dependencies/rg/vfx/` に置き、描画のワーカーに載せています。VFX の書き方の決まり（1 ファイル 1 クラス。`constructor(ctx)` / `container` / `init` / `start` / `stop` / `update(dt)` / `tick` など）は、`www/dependencies/rg/vfx/sample.mjs` の先頭のコメントのとおりで、RG と同じです。
 
-取り込む手順:
+RG が更新されるたびにファイルをコピーしなくて済むように、`/dependencies/rg/vfx/` のファイルは、サーバー（`app.mjs`）が RG から取ってきて配ります。
 
-1. RG の `2026/libs/vfx/` から、VFX のファイル（と、それが読むデータ。例: `data/`）を `www/dependencies/rg/vfx/` へコピーする。
-2. ファイルの先頭に `(C)2026 D.F.Mac. @TripArts Music` と、コピー元を書く（中身は変えない）。
-3. `www/dependencies/rg/vfx/vfxList.mjs` の `VFX_LIST` に `番号: "ファイル名"` を足す（番号は RG と同じにしておく）。
-4. `?rgvfx=番号`（複数は `?rgvfx=4,12`）を付けて center を開き、ゲームを始めると、曲の間だけ出る。
-5. 展示で出すなら、`www/center/index.html` の `RGVFX_SONG` に番号を書く。
+- 取ってくる先は、`.env` の `RG_VFX_SRC` で決めます。
 
-RG のホストを新しくするときは、`vfxHost.mjs` と `vfxController.mjs` を RG から上書きします（どちらも無改変。先頭の 2 行のコメントだけ足してある）。
+| `RG_VFX_SRC` | 動き |
+|---|---|
+| （書かない） | `https://capp.mz4u.net/libs2026/vfx`（RG の公開している vfx フォルダ）から取る |
+| URL | その URL から取る |
+| フォルダの場所（例: `/home/xxx/ommf2024/2026/libs/vfx`） | サーバーの中のそのフォルダから配る（RG を clone してある場合） |
+| `off` | 取りに行かない。このリポジトリのコピーだけを使う |
+
+- 取ったものは 5 分のあいだ覚えておきます。RG の更新は、5 分以内に、center を再読み込みしたときに反映されます（サーバーを再起動すれば、すぐに反映されます）。
+- RG から取れなかったファイルは、前に取ったものがあればそれを、無ければこのリポジトリのコピー（`www/dependencies/rg/vfx/` の `vfxHost.mjs` / `vfxController.mjs` / `sample.mjs`）を配ります。
+- `vfxList.mjs`（どの VFX を載せるか）だけは、いつもこのリポジトリのものを配ります。RG の VFX を全部読み込むと起動が重くなるので、使うものだけを書きます。
+- ホストや VFX が読めない・途中で失敗するときは、RG の VFX を出さないだけで、ゲームは動きます（コンソールに理由が出ます）。
+
+RG の VFX を新しく使う手順（ファイルのコピーは要りません）:
+
+1. `www/dependencies/rg/vfx/vfxList.mjs` の `VFX_LIST` に `番号: "ファイル名"` を足す（番号とファイル名は RG の `vfxList.mjs` と同じにする）。
+2. `?rgvfx=番号`（複数は `?rgvfx=4,12`）を付けて center を開き、ゲームを始めると、曲の間だけ出る。
+3. 展示で出すなら、`www/center/index.html` の `RGVFX_SONG` に番号を書く。
+
+すでに使っている VFX やホストが RG 側で更新されたときは、何もしなくても反映されます。
 
 このアプリでの扱い:
 

@@ -986,12 +986,20 @@ const vfxForce = new URLSearchParams(location.search).get("vfx");
 // RG の VFX(/dependencies/rg/vfx/)。RG と同じ vfxController.mjs で操作する。
 // 曲が始まったら RGVFX_SONG の番号を start し、曲が止まったらすぐに消す(RG と同じ)。
 // ?rgvfx=31 や ?rgvfx=4,12 で、その番号に差し替える(確認用)。番号は /dependencies/rg/vfx/vfxList.mjs
-import vfxController from "/dependencies/rg/vfx/vfxController.mjs";
+// どちらのファイルも、サーバーが RG から取ってきたものを配る(取れなければ、このリポジトリのコピー)。
+// 読めなくてもゲームは動くようにする(そのときは RG の VFX が出ないだけ)
 const RGVFX_SONG = [];   // 曲の間に出す RG の VFX の番号
-const rgVfx = new vfxController(anim);
-const rgVfxInfo = await rgVfx.init();
-console.log("rgvfx: loaded "+rgVfxInfo.loaded.join(",")+((rgVfxInfo.errors.length > 0)? (" errors "+JSON.stringify(rgVfxInfo.errors)) : ""));
-rgVfx.setEnabled(false);
+let rgVfx = null;
+try{
+  const vfxController = (await import("/dependencies/rg/vfx/vfxController.mjs")).default;
+  rgVfx = new vfxController(anim);
+  const rgVfxInfo = await rgVfx.init();
+  console.log("rgvfx: loaded "+rgVfxInfo.loaded.join(",")+((rgVfxInfo.errors.length > 0)? (" errors "+JSON.stringify(rgVfxInfo.errors)) : ""));
+  rgVfx.setEnabled(false);
+}catch(e){
+  console.error("rgvfx: 使えない "+e);
+  rgVfx = null;
+}
 const rgVfxParam = new URLSearchParams(location.search).get("rgvfx");
 const rgVfxSong = (rgVfxParam != null)? rgVfxParam.split(",").map(Number).filter(Number.isInteger) : RGVFX_SONG;
 if(new URLSearchParams(location.search).has("bgm")) window.rgVfxDebug = rgVfx; // 確認用
@@ -1001,14 +1009,14 @@ setInterval(()=>{
   let clock = bgm.clock();
   if(clock != null){
     anim.vfxSync(clock, vfxForce);
-    if(!vfxOn){
+    if(!vfxOn && (rgVfx != null)){
       rgVfx.setEnabled(true);
       for(let cnt=0;cnt<rgVfxSong.length;cnt++) rgVfx.start(rgVfxSong[cnt]);
     }
     vfxOn = true;
   }else if(vfxOn){
     anim.vfxStop();
-    rgVfx.setEnabled(false);
+    if(rgVfx != null) rgVfx.setEnabled(false);
     vfxOn = false;
   }
 },VFX_SYNC_MS);
