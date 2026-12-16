@@ -10,6 +10,7 @@
 const controllerMap = {
   gamepad: "nagasaki",   // USBゲームパッド
   onebtn: "nagasaki",    // 1ボタンMIDIコントローラー
+  piezo: "sushi",        // ピエゾのコントローラー(mi:muz piezo。何台つないでも寿司)
   key0: "nagasaki",      // キーボードの 0(テスト発火)
   key2: "sushi",         // キーボードの 2(寿司のテスト発火)
   key9: "sushi"          // キーボードの 9(同上)

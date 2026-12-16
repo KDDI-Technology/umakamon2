@@ -252,6 +252,14 @@ html,body {
   height:20px;
   display: flex;
 }
+#piezoConnWrap{
+  position:absolute;
+  bottom:330px;
+  left:10px;
+  width:120px;
+  height:20px;
+  display: flex;
+}
 #canConnWrap{
   position:absolute;
   bottom:180px;
@@ -295,7 +303,7 @@ html,body {
   font-size:16px;
   border-radius:0 10px 10px 0;
 }
-#connectionValue,#canConnValue,#spongeConnValue,#gameConnValue,#onebtnConnValue{
+#connectionValue,#canConnValue,#spongeConnValue,#piezoConnValue,#gameConnValue,#onebtnConnValue{
   background-color: white;
   color:black;
   width:50px;
@@ -498,8 +506,12 @@ html,body {
     <div id="gameConnValue">?</div>
   </div>
   <div id="spongeConnWrap">
-    <div class="label">スポ接</div>
+    <div class="label">カス接</div>
     <div id="spongeConnValue">❌</div>
+  </div>
+  <div id="piezoConnWrap">
+    <div class="label">ピエ接</div>
+    <div id="piezoConnValue">❌</div>
   </div>
   <div id="canDelayWrap">
     <div class="label">缶遅延</div>
@@ -546,6 +558,7 @@ const $canModeValue = document.querySelector('#canModeValue');
 const $gameConnValue = document.querySelector('#gameConnValue');
 const $onebtnConnValue = document.querySelector('#onebtnConnValue');
 const $spongeConnValue = document.querySelector('#spongeConnValue');
+const $piezoConnValue = document.querySelector('#piezoConnValue');
 const $canConnValue = document.querySelector('#canConnValue');
 const $connectionValue = document.querySelector('#connectionValue');
 const $dtitle = document.querySelector('#dtitle');
@@ -608,15 +621,23 @@ function playHit(player,index,withCan){
 const JUST_RATIO = 0.07;  // 拍(4分音符)の長さに対する割合。前後それぞれ
 const JUST_MULTI = 5;
 // 続けて合ったときは、倍率をさらに倍々にする(2回続けて 10倍、3回で 20倍 …)。上限は JUST_COMBO_MAX 回ぶん
+// 続けた回数はコントローラーごとに数える(大勢で遊ぶと、ほかの人の入力で途切れて不利になるため)。
+// コントローラーの名前: "onebtn" / "gamepad" / カステラのデバイス名(台ごと) / "key0" などのキー
 const JUST_COMBO_MAX = 6; // 5 × 2^5 = 160倍まで
 let justCheck = null;     // () => true / false。BGM の準備ができたら入る
-let justCombo = 0;        // いま続けて合っている回数(合わなかった入力、はずれ、ゲームの開始で 0 に戻す)
+// コントローラーの名前 → いま続けて合っている回数(そのコントローラーの合わなかった入力・はずれで 0 に戻す。ゲームの開始で全部消す)
+const justCombo = new Map();
 
+// 倍々になっているか(startAnim の戻り値から)
+function isCombo(just){ return just > JUST_MULTI; }
+
+// ctrl: 押したコントローラーの名前
 // 戻り値: 得点の倍率。リズムにちょうど合っていなければ 0
-function startAnim(_index,mode,set){
+function startAnim(_index,mode,set,ctrl){
   let just = (justCheck != null) && justCheck();
-  justCombo = just ? (justCombo + 1) : 0;
-  let combo = (justCombo >= 2);   // 倍々になっている
+  let count = just ? ((justCombo.get(ctrl) || 0) + 1) : 0;
+  justCombo.set(ctrl,count);
+  let combo = (count >= 2);   // 倍々になっている
   if(animTimer != null){
     clearTimeout(animTimer);
     anim.removeFace();
@@ -633,11 +654,11 @@ function startAnim(_index,mode,set){
     anim.removeFace();
     animTimer = null;
   },ANIM_TIME);
-  return just ? (JUST_MULTI * Math.pow(2,Math.min(justCombo,JUST_COMBO_MAX) - 1)) : 0;
+  return just ? (JUST_MULTI * Math.pow(2,Math.min(count,JUST_COMBO_MAX) - 1)) : 0;
 }
 
-function startKuso(_index,mode,set){
-  justCombo = 0;
+function startKuso(_index,mode,set,ctrl){
+  justCombo.set(ctrl,0);
   if(kusoTimer != null){
     clearTimeout(kusoTimer);
     anim.removeKuso();
@@ -768,7 +789,7 @@ function onChangeCans(cans){
 }
 
 ///////////////////////////////////////////////////////////////////////
-// スポンジ
+// カステラ(spongeMIDI。寿司のピエゾもスポンジを使うので、こちらはカステラと呼ぶ)
 import Sponge from "/libs/spongeMIDI.mjs";
 const sponge = new Sponge();
 await sponge.init();
@@ -790,13 +811,54 @@ function onChangeSponge(sponges){
   }
 }
 
+// カステラの得点の倍率。長崎の出し物なので、うまく使えばカステラが有利になるようにしている(ねらうのは難しい)。
+// プラス : 2倍。最高 39 × 49 × 2 = 3822、ベロシティ 39 のときの平均は約 1911(ピエゾのピーク 950 の倍)
+// マイナス: 0.5倍。最大 127 × 49 × 0.5 ≒ -3111
+const SPONGE_SCALE = 2;
+const SPONGE_MINUS_SCALE = 0.5;
+
 function onSponge(val,device){
 
   const base = (40>val)? val : -val;
-  const score = base*(Math.floor(Math.random()*50));
+  const score = Math.round(base*(Math.floor(Math.random()*50))*((base > 0)? SPONGE_SCALE : SPONGE_MINUS_SCALE));
   console.log("onSponge() val="+val+" score="+score);  
 
-  fire(score,0,spongeSet(device,sponge.getDevices()));
+  fire(score,0,spongeSet(device,sponge.getDevices()),device);
+}
+
+///////////////////////////////////////////////////////////////////////
+// ピエゾ(寿司のコントローラー。mi:muz piezo、ドライバは /libs/mimuz-piezo.mjs)
+// 叩いたベロシティ(1〜127)から、ui/piezo-score.mjs の表で得点を決める。マイナスは、はずれになる。
+// 倍々ボーナスの続けた回数は、台ごと(デバイス名)に数える。
+import {PiezoLink} from "/libs/mimuz-piezo.mjs";
+import {piezoScore} from "./ui/piezo-score.mjs";
+const piezoLink = new PiezoLink();
+if(await piezoLink.init()){
+  piezoLink.addEventListener("change", onChangePiezo);
+  piezoLink.addEventListener("hit", (e)=>onPiezo(e.detail.velocity, e.detail.piezo.name));
+}else{
+  console.log("piezo: "+piezoLink.error);
+}
+onChangePiezo();
+
+function onChangePiezo(){
+  const piezos = piezoLink.devices;
+  for(let cnt=0;cnt<piezos.length;cnt++){
+    console.log("piezo: "+piezos[cnt].name+" -> "+controllerMap.piezo);
+  }
+  if(piezos.length == 0){
+    $piezoConnValue.innerHTML = "❌";
+    $piezoConnValue.classList.remove("connected");
+  }else{
+    $piezoConnValue.innerHTML = (piezos.length >= 2)? ("⭕️"+piezos.length) : "⭕️";
+    $piezoConnValue.classList.add("connected");
+  }
+}
+
+function onPiezo(velocity,device){
+  const score = piezoScore(velocity);
+  console.log("onPiezo() velocity="+velocity+" score="+score);
+  fire(score,0,controllerMap.piezo,device);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -827,7 +889,7 @@ function onBtnButton(num,val,device){
   console.log("onBtnButton  ["+num+"]="+val);
   if(num == 110){
     let index = Math.floor(Math.random() * 16);
-    let just = startAnim((index%8)+1,undefined,controllerMap.onebtn);
+    let just = startAnim((index%8)+1,undefined,controllerMap.onebtn,"onebtn");
     if(game.getStatus() == 2){ // playing
       let multi =0;
       switch(index){
@@ -849,7 +911,7 @@ function onBtnButton(num,val,device){
       case 15: multi = 200; break;
       }
       const score = Math.floor(multi * Math.random() * 2);
-      game.addScore(just ? (score * just) : score,"center",just,(justCombo >= 2));
+      game.addScore(just ? (score * just) : score,"center",just,isCombo(just));
     }
     playHit(smp2,index,(game.getStatus() == 0));
   }
@@ -931,10 +993,10 @@ joypad.on("button_press",(e)=>{
   case "button_15": index = 8; break;
   }
   if(index != null){
-    let just = startAnim(index,undefined,controllerMap.gamepad);
+    let just = startAnim(index,undefined,controllerMap.gamepad,"gamepad");
     if(game.getStatus() == 2){
       const score = Math.floor(Math.random()*40);
-      game.addScore(just ? (score * just) : score,"center",just,(justCombo >= 2));
+      game.addScore(just ? (score * just) : score,"center",just,isCombo(just));
     }
   }
 
@@ -1072,10 +1134,10 @@ document.body.onkeydown = function(ev){
   }
   switch(ev.keyCode){
   case 32: $start.click();  break;  // space
-  case 48: testFire(controllerMap.key0);  break;  // 0
+  case 48: testFire(controllerMap.key0,"key0");  break;  // 0
   case 49: gameStart(); break;  // 1
-  case 50: testFire(controllerMap.key2); break; // 2
-  case 57: testFire(controllerMap.key9); break; // 9
+  case 50: testFire(controllerMap.key2,"key2"); break; // 2
+  case 57: testFire(controllerMap.key9,"key9"); break; // 9
   case 51: ; break; // 3
   case 52: ; break; // 4
   case 53: ; break; // 5
@@ -1167,7 +1229,7 @@ function toggleCanMode(){
 
 function gameStart(){
   if(game.getStatus() == 0){
-    justCombo = 0;
+    justCombo.clear();
     game.start();
     // カウントダウンの間に、いまのカメラの映像から BGM を用意する(待たない)
     bgm.prepare();
@@ -1179,26 +1241,27 @@ function gameStart(){
   }
 }
 
-function testFire(set){
+function testFire(set,ctrl){
   const score = Math.floor(Math.random()*60);
-  fire(score,undefined,set);
+  fire(score,undefined,set,ctrl);
 }
 
-function fire(score,index,set){
+// ctrl: 押したコントローラーの名前(倍々ボーナスの続けた回数を、これごとに数える)
+function fire(score,index,set,ctrl){
   let just = 0;
   if(score >= 0){
     if(index == undefined){
       index = (score % 8)+1;
     }
-    just = startAnim(index,undefined,set);
+    just = startAnim(index,undefined,set,ctrl);
   }else{
     if(index == undefined){
       index = (score % 3);
     }
-    startKuso(index,undefined,set);
+    startKuso(index,undefined,set,ctrl);
   }
   if(game.getStatus() == 2){
-    game.addScore(just ? (score * just) : score,"center",just,(justCombo >= 2));
+    game.addScore(just ? (score * just) : score,"center",just,isCombo(just));
   }
 }
 
