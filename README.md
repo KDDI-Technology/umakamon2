@@ -28,9 +28,9 @@ npm start
 - `www/center/ui/ui-ranking-center.mjs` : ランキングのデータ取得。表は canvas の中に描きます（録画に入るように）
 - `www/app/ui/animation-guest.mjs` / `animation-guest-worker.mjs` : guest のプロキシと Worker 側の描画
 - `www/center/ui/controller-map.mjs` : 入力（コントローラー）ごとに、出す絵のセット（長崎の食べもの / 寿司）を決める表
-- `www/center/ui/piezo-score.mjs` : ピエゾのコントローラー（mi:muz piezo、寿司）の得点表。ベロシティ 1〜127 ごとの得点をそのまま加点する。1〜23 はマイナス、24 からプラスで 72 がいちばん高い（950点。カステラの、いちばん強く叩いたときの平均 1911点の半分ほど）、120〜127 は大きくマイナス（-950〜-1900）。形は `POINTS`、全体の高さは `SCALE` で変える
+- `www/center/ui/piezo-score.mjs` : ピエゾのコントローラー（mi:muz piezo、寿司）の得点表。ベロシティ 1〜127 ごとの得点をそのまま加点する。1〜39 はプラスで 36 がいちばん高い（950点。カステラの、いちばん強く叩いたときの平均 1911点の半分ほど）、40〜127 は強く叩きすぎでマイナス（-950〜-1900）。境目は 2026-12-16 に実機で測ったベロシティ（ファームウェアを直したあとの連打で、中央値 9、90% 点 21、最大 41）に合わせた。形は `POINTS`、全体の高さは `SCALE` で変える
 - カステラ（旧スポンジ。寿司のピエゾもスポンジを使うので、こう呼ぶ）の得点（`www/center/index.html` の `onSponge`）: ベロシティ 39 まではプラス、40 からはマイナスで、ベロシティ × 乱数 0〜49 に、プラスは 2（`SPONGE_SCALE`）、マイナスは 0.5（`SPONGE_MINUS_SCALE`）をかける。プラスは最高 3822点、マイナスは最大 約 -3111点。長崎の出し物なので、うまく使えばカステラが有利になるようにしている。画面左下の接続の表示は「カス接」
-- `www/libs/mimuz-piezo.mjs` : ピエゾのコントローラーのドライバ（mi:muz piezo のプロジェクトの `web/www/drivers/mimuz-piezo.mjs` をそのまま複製）。何台つないでも寿司の絵になり、倍々ボーナスは台ごとに数える。接続は画面左下の「ピエ接」に出る
+- `www/libs/mimuz-piezo.mjs` : ピエゾのコントローラーのドライバ（mi:muz piezo のプロジェクトの `web/www/drivers/mimuz-piezo.mjs` をそのまま複製）。何台つないでも寿司の絵になり、倍々ボーナスは台ごとに数える。接続は画面左下の「寿司接」に出る
 - `www/wav/sushi/` : 寿司セットの音（RG の音素材からコピーした 32 音。一覧は `sounds.json`）
 - `www/center/soundtest/` : 寿司セットの音の聞き比べページ
 - `www/center/ui/bgm.mjs` / `bgm-image.mjs` / `bgm-player.mjs` : BGM。ゲーム開始の瞬間のカメラの映像から 64x64 の画像を作り、カウントダウンの間に曲を作るサーバー（rg-lite。既定 `https://rglite.mz4u.net`、`?rglite=<URL>` で変更。手元の rg-lite を使うなら `?rglite=http://localhost:3190`）から曲データを受け取って、プレイ開始から 30 秒鳴らす。rg-lite が動いていないときは BGM 無しで進む。`?bgm` で開くと、もとにした画像を画面に出す
