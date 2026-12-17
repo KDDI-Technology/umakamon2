@@ -407,18 +407,30 @@ html,body {
 }
 #photocredit{
   position:absolute;
-  width:120px;
+  width:180px;
   height:20px;
   line-height: 20px;
   vertical-align: middle;
   text-align: center;
-  bottom:60px;
-  left:10px;
-  background-color:darkgray;
+  /* 画面の下の中央。曲の拍の丸(canvas の中、下から 30〜58px)の下に収める */
+  bottom:6px;
+  left:50%;
+  transform:translateX(-50%);
+  background-color:white;
   color:black;
   font-size:9px;
-  font-family: 'sans-serif';
+  font-family: sans-serif;   /* 引用符を付けない(付けると「sans-serif という名前の字体」を探してしまい、ゴシック体にならない) */
   border-radius: 10px;
+}
+/* クレジットの中のリンクは、まわりの文字(「写真提供」)と同じ見た目にする(リンクの色や下線を出さない)。
+   字体は、ページ全体の * { font-family: 'KTEGAKI' } がリンクにも直接かかるので、#photocredit のものを継がせる */
+#photocredit a,
+#photocredit a:visited,
+#photocredit a:hover,
+#photocredit a:active{
+  color: inherit;
+  text-decoration: none;
+  font-family: inherit;
 }
 
 @media screen and (min-width: 481px) {
@@ -572,7 +584,7 @@ html,body {
     <a href="https://kddi-tech.com/" target="_blank"><div class="kteclogo"></div></a>
   </div>
   <a href="https://kddi-tech.com/" target="_blank"><div class="kteclogo"></div></a>
-  <a href="https://www.nagasaki-tabinet.com" target="_blank"><div id="photocredit">写真提供 ©長崎県観光連盟</div></a>
+  <div id="photocredit">写真提供 <a href="https://www.nagasaki-tabinet.com" target="_blank">長崎県観光連盟</a> / <a href="https://mz4u.net" target="_blank">@tadfmac</a></div>
 </div>
 <script type="module">
 // アプリのバージョン(/libs/version.mjs。app と共通)
