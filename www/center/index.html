@@ -619,12 +619,8 @@ document.onvisibilitychange = async (e) =>{
   }
 }
 
-let animTimer = null;
-let kusoTimer = null;
-const ANIM_TIME = 1000;
-
 // 入力ごとの絵のセット(長崎の食べもの / 寿司)
-import controllerMap, {spongeSet} from "./ui/controller-map.mjs";
+import controllerMap, {spongeSet, controllerZone} from "./ui/controller-map.mjs";
 
 // set: 絵のセット。省くと長崎の食べもの
 // 叩いた音を鳴らす。BGM が鳴っている間は、次の16分音符に合わせて鳴らす(クオンタイズ)。
@@ -668,40 +664,21 @@ function startAnim(_index,mode,set,ctrl){
   let count = just ? ((justCombo.get(ctrl) || 0) + 1) : 0;
   justCombo.set(ctrl,count);
   let combo = (count >= 2);   // 倍々になっている
-  if(animTimer != null){
-    clearTimeout(animTimer);
-    anim.removeFace();
-  }
   // 寿司セットは寿司の音(32音)から、それ以外はいまの音(16音)から、無作為に 1 つ鳴らす
   let player = ((set == "sushi") && (sushiSmp.length > 0))? sushiSmp : smp2;
   let sindex = Math.floor(Math.random() * ((player === sushiSmp)? sushiSmp.length : 16));
   playHit(player,sindex,(mode == undefined));
-  // 放射の線: ふつうは少なく / 合ったら多く / 倍々の間は、透けない線で画面を埋める
-  anim.startBgLines(combo ? 2 : (just ? 1 : 0));
-  anim.addFace(_index,set,just);
-  animTimer = setTimeout((e)=>{
-    anim.stopBgLines();
-    anim.removeFace();
-    animTimer = null;
-  },ANIM_TIME);
+  // 押したコントローラーの場所に、集中線と絵を出す(約1秒で自分で消える。前の絵は消さず、上に重ねる)
+  // 集中線: ふつうは少なく / 合ったら多く / 倍々の間は、透けない線で画面を埋める
+  anim.addFace(_index,set,just,(combo ? 2 : (just ? 1 : 0)),controllerZone(ctrl));
   return just ? (JUST_MULTI * Math.pow(2,Math.min(count,JUST_COMBO_MAX) - 1)) : 0;
 }
 
 function startKuso(_index,mode,set,ctrl){
   justCombo.set(ctrl,0);
-  if(kusoTimer != null){
-    clearTimeout(kusoTimer);
-    anim.removeKuso();
-  }
   let sindex = Math.floor(Math.random() * 3);
   playHit(efx,sindex,(mode == undefined));
-  anim.startBgLines();
-  anim.addKuso(_index,set);
-  kusoTimer = setTimeout((e)=>{
-    anim.stopBgLines();
-    anim.removeKuso();
-    kusoTimer = null;
-  },ANIM_TIME);
+  anim.addKuso(_index,set,controllerZone(ctrl));
 }
 
 

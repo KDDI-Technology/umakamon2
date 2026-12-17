@@ -27,7 +27,8 @@ npm start
 - `www/center/ui/chicken.mjs` : チキンコントローラー（Web MIDI）。メインスレッド
 - `www/center/ui/ui-ranking-center.mjs` : ランキングのデータ取得。表は canvas の中に描きます（録画に入るように）
 - `www/app/ui/animation-guest.mjs` / `animation-guest-worker.mjs` : guest のプロキシと Worker 側の描画
-- `www/center/ui/controller-map.mjs` : 入力（コントローラー）ごとに、出す絵のセット（長崎の食べもの / 寿司）を決める表
+- `www/center/ui/controller-map.mjs` : 入力（コントローラー）ごとに、出す絵のセット（長崎の食べもの / 寿司）と、絵を出す場所（`controllerZone`）を決める表
+- 押したときの絵（`animation-center-worker.mjs` の「押したときの絵」）: 押すたびに、集中線と絵を 1組、そのコントローラーの場所に出す。場所は左から ファミコンのコントローラー / カステラ / 寿司（ピエゾ） / 1ボタン で、場所の中の位置は乱数（となりの場所とは重なる。`ZONE_*`）。前の組は消さずに、後から出した組を上に重ねる（後勝ち）。集中線も絵も約 1秒（`LINES_MS` / `HIT_MS`）で消える。チキンは画面の中央
 - `www/center/ui/piezo-score.mjs` : ピエゾのコントローラー（mi:muz piezo、寿司）の得点表。ベロシティ 1〜127 ごとの得点をそのまま加点する。1〜39 はプラスで 36 がいちばん高い（950点。カステラの、いちばん強く叩いたときの平均 1911点の半分ほど）、40〜127 は強く叩きすぎでマイナス（-950〜-1900）。境目は 2026-12-16 に実機で測ったベロシティ（ファームウェアを直したあとの連打で、中央値 9、90% 点 21、最大 41）に合わせた。形は `POINTS`、全体の高さは `SCALE` で変える
 - カステラ（旧スポンジ。寿司のピエゾもスポンジを使うので、こう呼ぶ）の得点（`www/center/index.html` の `onSponge`）: ベロシティ 39 まではプラス、40 からはマイナスで、ベロシティ × 乱数 0〜49 に、プラスは 2（`SPONGE_SCALE`）、マイナスは 0.5（`SPONGE_MINUS_SCALE`）をかける。プラスは最高 3822点、マイナスは最大 約 -3111点。長崎の出し物なので、うまく使えばカステラが有利になるようにしている。画面左下の接続の表示は「カス接」
 - `www/libs/version.mjs` : アプリのバージョン（いまは 0.8.0）。center と app の右下に出す（app では、スタートを押したら消す）。上げるときは `package.json` の version も合わせる

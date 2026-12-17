@@ -126,15 +126,16 @@ class animation{
   // RG の vfxController.mjs がそのまま使う。msg = {cmd, ...}
   vfx(msg){ this._post(Object.assign({type: "vfx"}, msg)); }
   setOnVfx(func){ this.onVfx = func; }
-  // level: 0 = 少なく(ふつう) / 1 = 多く(リズムに合った) / 2 = 透けない線で画面を埋める(続けて合った)
-  startBgLines(level){ this._post({type: "startBgLines", level: (level > 0)? level : 0}); }
-  stopBgLines(){ this._post({type: "stopBgLines"}); }
+  // 押したときの絵。集中線と絵を 1組、zone(コントローラーの場所。controller-map.mjs の controllerZone)に出す。
+  // 前の組は消さずに、後から出した組を上に重ねる。集中線も絵も、決まった時間(約1秒)で自分で消える。
   // set: 絵のセット("nagasaki"(既定) / "sushi")
   // just: 食べものの絵の代わりに、曲のもとにした画像(丸く切り抜いたもの)を出す
-  addFace(index, set, just){ this._post({type: "addFace", index: index, set: set, just: just === true}); }
-  removeFace(){ this._post({type: "removeFace"}); }
-  addKuso(index, set){ this._post({type: "addKuso", index: index, set: set}); }
-  removeKuso(){ this._post({type: "removeKuso"}); }
+  // level: 集中線。0 = 少なく(ふつう) / 1 = 多く(リズムに合った) / 2 = 透けない線で画面を埋める(続けて合った)
+  addFace(index, set, just, level, zone){
+    this._post({type: "addFace", index: index, set: set, just: just === true, level: (level > 0)? level : 0, zone: zone});
+  }
+  addKuso(index, set, zone){ this._post({type: "addKuso", index: index, set: set, zone: zone}); }
+  clearHits(){ this._post({type: "clearHits"}); }
   startChicken(){ this._post({type: "startChicken"}); }
   // ud = {name, icon, index, score}
   addUser(ud){

@@ -55,4 +55,28 @@ export function spongeSet(device, devices){
   return SPONGE_ORDER[Math.min(idx, SPONGE_ORDER.length - 1)];
 }
 
+// 押したときに絵を出す場所(zone)。画面を左から 4つに分ける(となりとは重なる。animation-center-worker.mjs の ZONE_*)
+//   0 = ファミコンのコントローラー(USBゲームパッド) / 1 = カステラ / 2 = 寿司(ピエゾ) / 3 = 1ボタン
+// チキンは、これまでどおり画面の中央に出す(ここでは決めない)
+const ZONES = {
+  gamepad: 0,
+  onebtn: 3,
+  key0: 0,     // テスト発火(長崎の食べもの)は、ファミコンのコントローラーの場所
+  key2: 2,     // テスト発火(寿司)は、寿司の場所
+  key9: 2
+};
+const SPONGE_ZONE = 1;   // カステラ(spongeMIDI)は、何台でもカステラの場所
+const PIEZO_PREFIX = "mi:muz:piezo-";
+const PIEZO_ZONE = 2;    // 寿司(mi:muz piezo)は、何台でも寿司の場所
+
+// ctrl: コントローラーの名前("gamepad" / "onebtn" / "key0" など / カステラ・ピエゾのデバイス名)
+// 場所の番号を返す。分からないときは undefined(画面の中央に出る)
+export function controllerZone(ctrl){
+  if(typeof ctrl != "string") return undefined;
+  if(ctrl in ZONES) return ZONES[ctrl];
+  if(ctrl.startsWith(SPONGE_PREFIX)) return SPONGE_ZONE;
+  if(ctrl.startsWith(PIEZO_PREFIX)) return PIEZO_ZONE;
+  return undefined;
+}
+
 export default controllerMap;

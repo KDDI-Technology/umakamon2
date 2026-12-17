@@ -10,7 +10,7 @@
 // 実際は経過時間で進めるので、フレームレートが変わっても速さは同じ。
 
 import {
-  Application, Container, Graphics, Sprite, Text, Texture
+  Application, Container, Graphics, GraphicsContext, Sprite, Text, Texture
 } from "/dependencies/pixi-v8-webworker.min.mjs";
 import BgVfx from "./bg-vfx.mjs";
 
@@ -86,8 +86,18 @@ const BG_LINES_MANY_MAX = 24;
 const BG_LINES_FULL = 48;                // 続けて合ったときの本数(透けない線で画面を埋める。間引く前のもとの出し方)
 const JUST_PX = 256;                     // リズムにちょうど合ったときに出す、丸い画像の大きさ(テクスチャの一辺)
 const BG_LINES_ALPHA = 0.7;              // 集中線の濃さ(1 = 透けない)
-const BG_REDRAW_MS = 120 * STEP_MS;      // 集中線を描き直すまで
 const BG_ROTATION_SPEED = 0.05;
+const LINES_MS = 1000;                   // 集中線を出している時間(押すたびに、その場所に出す)
+const HIT_MS = 1000;                     // 食べもの・はずれの絵を出している時間
+const HIT_MAX = 48;                      // 同時に出しておく数の上限(超えたら古いものから消す)
+// 押したときに絵を出す場所。コントローラーごとに、左から 4つの場所(zone 0〜3)を持つ。
+// 場所の中では乱数で位置を決め、となりの場所とは重なるようにしてある(きっちり分けない)。
+// どのコントローラーがどの場所かは controller-map.mjs で決める
+const ZONE_COUNT = 4;
+const ZONE_RANGE = 0.6;                  // 4つの場所を並べる幅(画面の幅に対する割合)。小さいほど中央に寄る(1 = 画面いっぱい)
+const ZONE_SPREAD_X = 0.8;               // 横のばらつき(場所の幅に対する割合。前後それぞれ。0.5 を超えると、となりと重なる)
+const ZONE_SPREAD_Y = 0.2;               // 縦のばらつき(画面の高さに対する割合。前後それぞれ)
+const ZONE_MARGIN = 0.05;                // 画面の左右の端から、これより内側に出す(画面の幅に対する割合)
 const LINE_COLORS = [
   0xFF0080,
   0xFFBA00,
@@ -125,19 +135,12 @@ const RG_VFX_HOST = "/dependencies/rg/vfx/vfxHost.mjs";
 let sceneRoot = null;
 let vfxHost = null;
 
-// 集中線
-let grpContainer = null;
-let linesOn = false;
-let linesMs = 0;
-let linesLevel = 0;
-
-// 顔・うんち
-let faceContainer = null;
-let kusoContainer = null;
-let setSpr = {};      // セット名 -> {faces: [Sprite], misses: [Sprite]}
-let justSpr = null;   // リズムにちょうど合ったときに出す、丸く切り抜いた画像
-let nowFace = null;   // いま出している当たりの Sprite
-let nowKuso = null;   // いま出しているはずれの Sprite
+// 押したときの絵(集中線 + 食べもの / はずれ)。押すたびに 1組を作り、後から出したものを上に重ねる(後勝ち)
+let hitContainer = null;
+let hits = [];        // いま出している組 [{group, lines, spr, base, speed, ms}]
+let lineCtx = [];     // 集中線の形(色ごと。押すたびに作り直さず、共有する)
+let setTex = {};      // セット名 -> {faces: [{tex, base}], misses: [{tex, base}]}
+let justTex = null;   // リズムにちょうど合ったときに出す、丸く切り抜いた画像 {tex, base}
 let faceTex = [];     // ゲスト用
 
 // チキン
@@ -244,12 +247,11 @@ async function init(data){
     preference: "webgl"
   });
 
-  // 重ねる順(下から): 背景画像 / 集中線 / 顔 / うんち / チキン / ゲスト / ゲームの表示 / ランキング
+  // 重ねる順(下から): 背景画像 / 押したときの絵(集中線 + 食べもの / はずれ。この中は後勝ち) / チキン / ゲスト / ゲームの表示 / ランキング
   initBg();
   await initRgVfx();
-  initBgLines();
+  initHits();
   await initFaces();
-  await initKusos();
   await initChicken();
   initUsers();
   initCountDown();
@@ -274,9 +276,7 @@ async function init(data){
     let k = ms / STEP_MS;
     bgVfx.update();
     updateRgVfx();
-    updateBgLines(ms, k);
-    updateFaces(k);
-    updateKusos(k);
+    updateHits(ms, k);
     updateChicken(ms, k);
     updateUsers(k);
     updateCountDown(ms);
@@ -389,127 +389,92 @@ async function setBg(url, seq){
 }
 
 ///////////////////////////////////////////////////////////////////////
-// 集中線
+// 押したときの絵(集中線 + 食べもの / はずれ)
+//
+// 押すたびに、そのコントローラーの場所(zone)に、集中線と絵を 1組出す。
+// 前の組は消さずに残し、後から出した組を上に重ねる(RG の VFX と同じく後勝ち)。
+// 集中線は LINES_MS、絵は HIT_MS の間出して、自分で消える。
 
-function initBgLines(){
-  let c = new Container();
-  app.stage.addChild(c);
-  grpContainer = new Container();
-  grpContainer.alpha = BG_LINES_ALPHA;
-  c.addChild(grpContainer);
-  layoutBgLines();
+function initHits(){
+  hitContainer = new Container();
+  app.stage.addChild(hitContainer);
+  makeLineCtx();
 }
 
-function layoutBgLines(){
-  grpContainer.position.set(W / 2, H / 2);
-  grpContainer.pivot.set(W / 2, H / 2);
-}
-
-function clearBgLines(){
-  let old = grpContainer.removeChildren();
-  for(let cnt=0;cnt<old.length;cnt++){
-    old[cnt].destroy();
+// 集中線の形(三角形)を色ごとに作る。長さは、画面のどこから出しても端まで届くように、画面の対角線の長さにする
+function makeLineCtx(){
+  let old = lineCtx;
+  let size = Math.hypot(W, H);
+  lineCtx = LINE_COLORS.map((color) => new GraphicsContext().poly([0, 0, size, -150, size, 150]).fill(color));
+  // 前の形は、それを使っている集中線が消えてから捨てる
+  if(old.length > 0){
+    setTimeout(() => { for(let cnt=0;cnt<old.length;cnt++) old[cnt].destroy(); }, Math.max(LINES_MS, HIT_MS) + 500);
   }
 }
 
-// angle: 向き(ラジアン)。省くと乱数
-function drawBgLine(angle){
-  let size = Math.max(W, H) * 1.5;
-  let color = LINE_COLORS[Math.floor(Math.random() * LINE_COLORS.length)];
-  let line = new Graphics();
-  line.poly([0, 0, size, -150, size, 150]).fill(color);
-  line.position.set(W / 2, H / 2);
-  line.rotation = (angle != undefined)? angle : (Math.random() * Math.PI * 2);   // 向きは乱数(等間隔にしない)
-  grpContainer.addChild(line);
+// zone の中で、乱数で位置を決める。zone が無いときは画面の中央
+function zonePos(zone){
+  if(!(zone >= 0) || (zone >= ZONE_COUNT)) return {x: W / 2, y: H / 2};
+  let zw = (W * ZONE_RANGE) / ZONE_COUNT;   // 場所 1つの幅
+  let x = (W / 2) + (zw * (zone - ((ZONE_COUNT - 1) / 2))) + ((Math.random() * 2 - 1) * zw * ZONE_SPREAD_X);
+  x = Math.min(Math.max(x, W * ZONE_MARGIN), W * (1 - ZONE_MARGIN));
+  let y = (H / 2) + ((Math.random() * 2 - 1) * H * ZONE_SPREAD_Y);
+  return {x: x, y: y};
 }
 
 // level: 0 = 少なく(ふつう) / 1 = 多く(リズムにちょうど合ったとき) / 2 = 透けない線で画面を埋める(続けて合ったとき)
-function startBgLines(level){
-  linesOn = true;
-  linesMs = 0;
-  linesLevel = (level > 0)? level : 0;
-  clearBgLines();
-  grpContainer.alpha = (linesLevel >= 2)? 1 : BG_LINES_ALPHA;
-  if(linesLevel >= 2){
+function makeLines(level){
+  let lines = new Container();
+  lines.alpha = (level >= 2)? 1 : BG_LINES_ALPHA;
+  let angles = [];
+  if(level >= 2){
     // もとの出し方: 1ラジアンずつ向きをずらして 48本
-    for(let cnt=1;cnt<=BG_LINES_FULL;cnt++){
-      drawBgLine(cnt);
-    }
-    return;
-  }
-  let min = (linesLevel == 1)? BG_LINES_MANY_MIN : BG_LINES_MIN;
-  let max = (linesLevel == 1)? BG_LINES_MANY_MAX : BG_LINES_MAX;
-  let n = min + Math.floor(Math.random() * (max - min + 1));
-  for(let cnt=0;cnt<n;cnt++){
-    drawBgLine();
-  }
-}
-
-function stopBgLines(){
-  clearBgLines();
-  linesOn = false;
-  linesMs = 0;
-}
-
-function updateBgLines(ms, k){
-  if(!linesOn) return;
-  linesMs += ms;
-  if(linesMs > BG_REDRAW_MS){
-    startBgLines(linesLevel);
+    for(let cnt=1;cnt<=BG_LINES_FULL;cnt++) angles.push(cnt);
   }else{
-    grpContainer.rotation += BG_ROTATION_SPEED * k;
+    let min = (level == 1)? BG_LINES_MANY_MIN : BG_LINES_MIN;
+    let max = (level == 1)? BG_LINES_MANY_MAX : BG_LINES_MAX;
+    let n = min + Math.floor(Math.random() * (max - min + 1));
+    for(let cnt=0;cnt<n;cnt++) angles.push(Math.random() * Math.PI * 2);   // 向きは乱数(等間隔にしない)
   }
+  for(let cnt=0;cnt<angles.length;cnt++){
+    let line = new Graphics(lineCtx[Math.floor(Math.random() * lineCtx.length)]);
+    line.rotation = angles[cnt];
+    lines.addChild(line);
+  }
+  return lines;
 }
-
-///////////////////////////////////////////////////////////////////////
-// 顔 / うんち(画面の中央で回りながら大きくなる)
 
 // 出し始めの大きさ(base)は、幅が FACE_PX になる倍率。回りながら、1コマに base の 0.1 倍ずつ大きくなる
-async function makeSprites(urls){
-  let sprs = [];
+async function makeTexList(urls){
   let texs = await Promise.all(urls.map((u) => loadTexture(u)));
-  for(let cnt=0;cnt<texs.length;cnt++){
-    let spr = new Sprite(texs[cnt]);
-    spr.anchor.set(0.5);
-    spr.base = (texs[cnt].width > 1)? (FACE_PX / texs[cnt].width) : 0.5;
-    spr.scale.set(spr.base);
-    spr.speed = 0;
-    sprs.push(spr);
-  }
-  return sprs;
+  return texs.map((tex) => ({tex: tex, base: (tex.width > 1)? (FACE_PX / tex.width) : 0.5}));
 }
 
 async function initFaces(){
-  faceContainer = new Container();
-  faceContainer.position.set(W / 2, H / 2);
-  app.stage.addChild(faceContainer);
-  setSpr = {};
+  setTex = {};
   for(let name in SETS){
-    setSpr[name] = {faces: await makeSprites(SETS[name].faces), misses: []};
+    setTex[name] = {
+      faces: await makeTexList(SETS[name].faces),
+      misses: await makeTexList(SETS[name].misses)
+    };
   }
   faceTex = await Promise.all(FACES.map((u) => loadTexture(u)));
 }
 
 function pickSet(name){
-  return (name in setSpr)? setSpr[name] : setSpr[DEFAULT_SET];
-}
-
-function resetSpin(spr){
-  spr.rotation = 0;
-  spr.scale.set(spr.base);
-}
-
-function spin(spr, k){
-  spr.rotation += spr.speed * k;
-  spr.scale.set(spr.scale.x + (spr.base * 0.1 * k));
+  return (name in setTex)? setTex[name] : setTex[DEFAULT_SET];
 }
 
 // 曲のもとにした 64x64 の画像を丸く切り抜いて、リズムにちょうど合ったときに出す絵にする
 function makeJust(rgba){
-  if(nowFace === justSpr) removeFace();
-  if(justSpr != null){
-    justSpr.destroy({texture: true, textureSource: true});
-    justSpr = null;
+  if(justTex != null){
+    // 前の画像を使っている絵は、先に消す
+    let old = justTex.tex;
+    for(let cnt=hits.length-1;cnt>=0;cnt--){
+      if(hits[cnt].spr.texture === old) removeHit(cnt);
+    }
+    old.destroy(true);
+    justTex = null;
   }
   if(rgba == null) return;
   let src = new OffscreenCanvas(64, 64);
@@ -530,62 +495,70 @@ function makeJust(rgba){
   g.beginPath();
   g.arc(r, r, r - 7, 0, Math.PI * 2);
   g.stroke();
-  justSpr = new Sprite(Texture.from(cv));
-  justSpr.anchor.set(0.5);
-  justSpr.base = FACE_PX / JUST_PX;
-  justSpr.scale.set(justSpr.base);
-  justSpr.speed = 0;
+  justTex = {tex: Texture.from(cv), base: FACE_PX / JUST_PX};
 }
 
-// just: 食べものの絵の代わりに、丸く切り抜いた画像を出す(まだ作っていなければ、食べものの絵のまま)
-function addFace(index, setName, just){
+// 1組を出す。item: {tex, base}
+function addHit(item, level, zone){
+  if(hits.length >= HIT_MAX) removeHit(0);
+  let pos = zonePos(zone);
+  let group = new Container();
+  group.position.set(pos.x, pos.y);
+  let lines = makeLines(level);
+  group.addChild(lines);
+  let spr = new Sprite(item.tex);
+  spr.anchor.set(0.5);
+  spr.scale.set(item.base);
+  group.addChild(spr);
+  hitContainer.addChild(group);   // いちばん上に重ねる(後勝ち)
+  hits.push({group: group, lines: lines, spr: spr, base: item.base, speed: Math.random() * 0.2, ms: 0});
+}
+
+// 当たり。just: 食べものの絵の代わりに、丸く切り抜いた画像を出す(まだ作っていなければ、食べものの絵のまま)
+function addFace(index, setName, just, level, zone){
   let list = pickSet(setName).faces;
   if((index == undefined) || (index < 0) || (index >= list.length)) return;
-  removeFace();
-  nowFace = ((just === true) && (justSpr != null))? justSpr : list[index];
-  nowFace.speed = Math.random() * 0.2;
-  faceContainer.addChild(nowFace);
+  let item = ((just === true) && (justTex != null))? justTex : list[index];
+  addHit(item, level, zone);
 }
 
-function removeFace(){
-  if(nowFace == null) return;
-  resetSpin(nowFace);
-  faceContainer.removeChildren();
-  nowFace = null;
-}
-
-function updateFaces(k){
-  if(nowFace != null) spin(nowFace, k);
-}
-
-async function initKusos(){
-  kusoContainer = new Container();
-  kusoContainer.position.set(W / 2, H / 2);
-  app.stage.addChild(kusoContainer);
-  for(let name in SETS){
-    setSpr[name].misses = await makeSprites(SETS[name].misses);
-  }
-}
-
-function addKuso(index, setName){
+// はずれ
+function addKuso(index, setName, zone){
   let list = pickSet(setName).misses;
   if((index == undefined) || (list.length == 0)) return;
-  removeKuso();
   index = ((index % list.length) + list.length) % list.length;   // 負の数でも 0〜 に収める
-  nowKuso = list[index];
-  nowKuso.speed = Math.random() * 0.2;
-  kusoContainer.addChild(nowKuso);
+  addHit(list[index], 0, zone);
 }
 
-function removeKuso(){
-  if(nowKuso == null) return;
-  resetSpin(nowKuso);
-  kusoContainer.removeChildren();
-  nowKuso = null;
+function removeHit(i){
+  let h = hits[i];
+  hits.splice(i, 1);
+  // 集中線の形と絵のテクスチャは共有しているので、捨てない(Graphics は渡された形を捨てない)
+  h.group.destroy({children: true});
 }
 
-function updateKusos(k){
-  if(nowKuso != null) spin(nowKuso, k);
+function clearHits(){
+  while(hits.length > 0) removeHit(hits.length - 1);
+}
+
+function updateHits(ms, k){
+  for(let cnt=hits.length-1;cnt>=0;cnt--){
+    let h = hits[cnt];
+    h.ms += ms;
+    if(h.ms >= HIT_MS){
+      removeHit(cnt);
+      continue;
+    }
+    if(h.lines.visible){
+      if(h.ms >= LINES_MS){
+        h.lines.visible = false;
+      }else{
+        h.lines.rotation += BG_ROTATION_SPEED * k;
+      }
+    }
+    h.spr.rotation += h.speed * k;
+    h.spr.scale.set(h.spr.scale.x + (h.base * 0.1 * k));
+  }
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -1057,9 +1030,7 @@ function resize(w, h){
     layoutBg();
     bgVfx.resize(W, H);
     if(vfxHost != null) vfxHost.resize(W, H);
-    layoutBgLines();
-    faceContainer.position.set(W / 2, H / 2);
-    kusoContainer.position.set(W / 2, H / 2);
+    makeLineCtx();
     layoutChicken();
     countdownContainer.position.set(W / 2, H / 2);
     layoutPlaying();
@@ -1170,12 +1141,9 @@ function handle(data){
       self.postMessage({type: "vfx", event: "loaded", loaded: [], errors: [{error: "no host"}], knobs: {}});
     }
     break;
-  case "startBgLines": startBgLines(data.level); break;
-  case "stopBgLines": stopBgLines(); break;
-  case "addFace": addFace(data.index, data.set, data.just); break;
-  case "removeFace": removeFace(); break;
-  case "addKuso": addKuso(data.index, data.set); break;
-  case "removeKuso": removeKuso(); break;
+  case "addFace": addFace(data.index, data.set, data.just, data.level, data.zone); break;
+  case "addKuso": addKuso(data.index, data.set, data.zone); break;
+  case "clearHits": clearHits(); break;
   case "startChicken": startChicken(); break;
   case "addUser": addUser(data.user); break;
   case "countdown": showCountDown(data.text); break;
