@@ -332,6 +332,29 @@ html,body {
   text-align: center;
   border-radius:0 10px 10px 0;
 }
+/* バージョンの表示(右下)。並びと色は RG(ommf2024 の rg/index.html)と同じ。形は左下の表示に合わせて丸くする */
+#versionWrap{
+  position:absolute;
+  bottom:20px;
+  right:10px;
+  width:100px;
+  height:20px;
+  display: flex;
+  z-index: 100;
+}
+#versionWrap .label{
+  width:50px;
+}
+#versionValue{
+  background-color: white;
+  color:black;
+  width:50px;
+  height:20px;
+  line-height: 20px;
+  vertical-align: middle;
+  text-align: center;
+  border-radius:0 10px 10px 0;
+}
 #push{
   position:absolute;
   bottom:-40px;
@@ -533,6 +556,10 @@ html,body {
     <div class="label">ゲスト</div>
     <div id="usersValue">0</div>
   </div>
+  <div id="versionWrap">
+    <div class="label">Ver.</div>
+    <div id="versionValue"></div>
+  </div>
   <div id="outer">
     <div id="fv">
       <div class="c1" id="dtitle"></div>
@@ -548,6 +575,9 @@ html,body {
   <a href="https://www.nagasaki-tabinet.com" target="_blank"><div id="photocredit">写真提供 ©長崎県観光連盟</div></a>
 </div>
 <script type="module">
+// アプリのバージョン(/libs/version.mjs。app と共通)
+import VERSION from "/libs/version.mjs";
+document.querySelector('#versionValue').innerHTML = VERSION;
 const $start = document.querySelector('#start');
 const $outer = document.querySelector('#outer');
 const $pixi_wrapper = document.querySelector('#pixi_wrapper');

@@ -286,6 +286,27 @@ html,body {
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
 }
+/* バージョンの表示。並びと色は RG(ommf2024 の rg/index.html)と同じ、形と位置(右下)は center と同じ。
+   右下には「飛ばす!」のボタンがあるので、スタートを押したら消す */
+#versionWrap{
+  position:absolute;
+  bottom:20px;
+  right:10px;
+  width:100px;
+  height:20px;
+  display: flex;
+  z-index: 100;
+}
+#versionValue{
+  background-color: white;
+  color:black;
+  width:50px;
+  height:20px;
+  line-height: 20px;
+  vertical-align: middle;
+  text-align: center;
+  border-radius:0 10px 10px 0;
+}
 .kteclogo{
   position:absolute;
   bottom:10px;
@@ -360,6 +381,10 @@ html,body {
     <div id="usersValue">0</div>
   </div>
   <div id="push">飛ばす!</div>
+  <div id="versionWrap">
+    <div class="label">Ver.</div>
+    <div id="versionValue"></div>
+  </div>
   <div id="register" class="hide"></div>
   <div id="outer">
     <div id="fv">
@@ -376,6 +401,9 @@ html,body {
   <a href="https://www.nagasaki-tabinet.com" target="_blank"><div id="photocredit">写真提供 ©長崎県観光連盟</div></a>
 </div>
 <script type="module">
+// アプリのバージョン(/libs/version.mjs。center と共通)
+import VERSION from "/libs/version.mjs";
+document.querySelector('#versionValue').innerHTML = VERSION;
 const $start = document.querySelector('#start');
 const $push = document.querySelector('#push');
 const $outer = document.querySelector('#outer');
@@ -405,6 +433,7 @@ await tLoader.load();
 
 $start.onclick = async (e) => {
   $outer.classList.add("hide");
+  document.querySelector('#versionWrap').classList.add("hide");   // 「飛ばす!」のボタンに重なるので消す
   playEfx();
   await requestWakeLock();
 };
