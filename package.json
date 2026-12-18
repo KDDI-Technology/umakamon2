@@ -1,6 +1,6 @@
 {
   "name": "umakamon2",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "ながさき うまかもん2",
   "type": "module",
   "main": "app.mjs",

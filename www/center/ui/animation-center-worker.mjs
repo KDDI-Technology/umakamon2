@@ -22,7 +22,8 @@ const MAX_FPS = 60;
 const FONT_FAMILY = "KTEGAKI";
 const FONT_URL = "/libs/font.spicy-sweet.com/KTEGAKI.ttf";
 
-// 食べものの絵。セット(nagasaki / sushi)ごとに「当たり」(faces)と「はずれ」(misses)を持つ。
+// 食べものの絵。セット(nagasaki / sushi / taiko)ごとに「当たり」(faces)と「はずれ」(misses)を持つ。
+// fly: true のセット(太鼓)は、押した場所ではなく、画面の外から回りながら出てきて、反対側の画面の外へ横切る(FLY_*)。
 // どの入力がどのセットを出すかは controller-map.mjs で決める。
 const TITLE_SIZE = 0.24;  // タイトル画像の一辺(画面の短い辺に対する割合)
 const FACE_PX = 200;   // 出し始めの幅(画像の大きさが違っても同じ大きさで出す。もとの 400px × 0.5)
@@ -57,8 +58,39 @@ const SETS = {
       "/img/sushi/06.png",
       "/img/sushi/07.png"
     ],
+    // はずれ(マイナス)。0番はお茶(すしアプリのはずれ)、1〜3番は長崎の食べものと同じうんち。
+    // マイナスが小さいときはお茶、大きいときはうんち(どれを出すかは index.html の missIndex で決める)
     misses: [
-      "/img/sushi/08.png"
+      "/img/sushi/08.png",
+      "/img/kuso/kuso1.png",
+      "/img/kuso/kuso2.png",
+      "/img/kuso/kuso3.png"
+    ]
+  },
+  taiko: {
+    fly: true,
+    faces: [
+      "/img/illustya-taiko/animal_hitsuji_kodomo.png",
+      "/img/illustya-taiko/dragon_cloud.png",
+      "/img/illustya-taiko/dragon_good.png",
+      "/img/illustya-taiko/eto_hitsuji_dance.png",
+      "/img/illustya-taiko/eto_hitsuji_fukubukuro.png",
+      "/img/illustya-taiko/eto_hitsuji_jump.png",
+      "/img/illustya-taiko/eto_hitsuji_sleep.png",
+      "/img/illustya-taiko/eto_remake_hitsuji.png",
+      "/img/illustya-taiko/fantasy_kouryu_dragon.png",
+      "/img/illustya-taiko/fantasy_ryu_doragon_asia.png",
+      "/img/illustya-taiko/landmark_glover_garden.png",
+      "/img/illustya-taiko/money_kinbut_texta.png",
+      "/img/illustya-taiko/nagasaki_heiwakinenzou_war.png",
+      "/img/illustya-taiko/nagasaki_rantan_lantern.png",
+      "/img/illustya-taiko/uchidenokoduchi_eto05_ryuu.png",
+      "/img/illustya-taiko/uchidenokoduchi_eto08_hitsuji.png"
+    ],
+    misses: [
+      "/img/kuso/kuso1.png",
+      "/img/kuso/kuso2.png",
+      "/img/kuso/kuso3.png"
     ]
   }
 };
@@ -89,11 +121,19 @@ const BG_LINES_ALPHA = 0.7;              // 集中線の濃さ(1 = 透けない)
 const BG_ROTATION_SPEED = 0.05;
 const LINES_MS = 1000;                   // 集中線を出している時間(押すたびに、その場所に出す)
 const HIT_MS = 1000;                     // 食べもの・はずれの絵を出している時間
-const HIT_MAX = 48;                      // 同時に出しておく数の上限(超えたら古いものから消す)
+const HIT_MAX = 48;
+// 横切る絵(太鼓)。向きは 360度から乱数。画面の外(中心から対角線の半分 + 絵の大きさの所)から、中心の近くを通って反対側の外へ。
+// 通り道は、中心から横へ FLY_OFFSET(画面の短い辺に対する割合)まで乱数でずらす。集中線も絵と一緒に動く
+const FLY_MS_MIN = 1200;                 // 横切るのにかかる時間(乱数。短いほど速い)
+const FLY_MS_MAX = 1800;
+const FLY_OFFSET = 0.3;
+const FLY_SCALE = 1.3;                   // 絵の大きさ(ふつうの絵の何倍か。横切る間は大きくしない)
+const FLY_SPIN_MIN = 0.08;               // 回る速さ(ラジアン/フレーム。向きは乱数)
+const FLY_SPIN_MAX = 0.2;                      // 同時に出しておく数の上限(超えたら古いものから消す)
 // 押したときに絵を出す場所。コントローラーごとに、左から 4つの場所(zone 0〜3)を持つ。
 // 場所の中では乱数で位置を決め、となりの場所とは重なるようにしてある(きっちり分けない)。
 // どのコントローラーがどの場所かは controller-map.mjs で決める
-const ZONE_COUNT = 4;
+const ZONE_COUNT = 4;                    // いちばん多く分けるときの数(ばらつきの幅は、この 1つ分をもとにする)
 const ZONE_RANGE = 0.6;                  // 4つの場所を並べる幅(画面の幅に対する割合)。小さいほど中央に寄る(1 = 画面いっぱい)
 const ZONE_SPREAD_X = 0.8;               // 横のばらつき(場所の幅に対する割合。前後それぞれ。0.5 を超えると、となりと重なる)
 const ZONE_SPREAD_Y = 0.2;               // 縦のばらつき(画面の高さに対する割合。前後それぞれ)
@@ -109,9 +149,20 @@ const LINE_COLORS = [
 ];
 
 const CHICKEN_MS = 3000;                 // チキンを出している時間
+const BG_ZOOM = 1.5;                     // 背景の画像の大きさ(画面を覆う大きさの何倍か)
+const BG_DRIFT_X = 0.15;                 // 背景が動く速さ(1コマ = 1/60秒に動く px。横)。1秒に 9px
+const BG_DRIFT_Y = 0.1;                  // 同じく縦(横と変えて、斜めに動くようにする)。1秒に 6px
+const RAINBOW_MS = 3000;                 // チキンの大当たりで、レインボーの集中線を出している時間
+const RAINBOW_FADE_MS = 500;             // そのうち、最後に薄くしていく時間
+const RAINBOW_LINES = 36;                // レインボーの集中線の本数(色相を 1周に並べる)
+const RAINBOW_WIDTH = 0.6;               // 1本の太さ(線と線の間隔に対する割合。1 ですき間なし)
+const RAINBOW_ROTATION_SPEED = 0.02;     // 回る速さ(1コマあたりのラジアン)
+const RAINBOW_HUE_SPEED = 4;             // 色が流れる速さ(1コマあたりの色相の度)
 const COUNTDOWN_POP_MS = 20 * STEP_MS;   // カウントダウンの文字が縮んで落ち着くまで
 const ADDSCORE_MS = 24 * STEP_MS;        // 加点の文字を出している時間
-const USER_CYCLE = 16;                   // ゲストの顔・得点が脈打つ周期(コマ)
+const USER_CYCLE = 16;                   // ゲストの顔が脈打つ周期(コマ)
+const USER_FACE_PX = 40;                 // ゲストの顔の大きさ(脈打つと 2倍)
+const USER_SCORE_SIZE = 28;              // ゲストの得点の文字の大きさ(名前は 16)
 
 let app = null;
 let W = 0;
@@ -125,6 +176,8 @@ let fpsPrev = 0;
 // 背景画像
 let bgContainer = null;
 let bgSprite = null;
+// 背景の動き。x, y: 中央からのずれ(px) / vx, vy: 1コマに動く量(px) / mx, my: 動ける幅(layoutBg で決める)
+let bgDrift = {x: 0, y: 0, vx: BG_DRIFT_X, vy: BG_DRIFT_Y, mx: 0, my: 0};
 let bgTex = null;
 let bgBmp = null;
 let bgSeq = -1;
@@ -146,6 +199,10 @@ let faceTex = [];     // ゲスト用
 // チキン
 let chickenSpr = null;
 let chickenMs = 0;
+let rainbow = null;       // チキンの大当たりのレインボーの集中線(Container)
+let rainbowCtx = null;    // その 1本の形(白。色は tint で付ける)
+let rainbowMs = 0;
+let rainbowHue = 0;
 
 // ゲスト
 let usersContainer = null;
@@ -275,9 +332,11 @@ async function init(data){
     let ms = Math.min(Math.max(ticker.elapsedMS, 0), 200);
     let k = ms / STEP_MS;
     bgVfx.update();
+    updateBg(k);
     updateRgVfx();
     updateHits(ms, k);
     updateChicken(ms, k);
+    updateRainbow(ms, k);
     updateUsers(k);
     updateCountDown(ms);
     updatePlaying(ms, k);
@@ -342,12 +401,30 @@ function updateRgVfx(){
   }
 }
 
-// CSS の background-size: cover / background-position: center と同じ置き方
+// 画面を覆う大きさ(CSS の background-size: cover)の BG_ZOOM 倍にして、はみ出したぶんの中を、ゆっくり上下左右に動かす
+// (端で折り返す)。動かすのは背景の VFX が止まっているとき(曲が鳴っていないとき)だけ。VFX の間は止めておき、
+// VFX が終わったら、止めた位置から続ける。背景の画像を替えても、位置は続ける(はみ出しが小さい画像なら、その中に収める)
 function layoutBg(){
   if((bgSprite == null) || (bgTex == null)) return;
-  let s = Math.max(W / bgTex.width, H / bgTex.height);
+  let s = Math.max(W / bgTex.width, H / bgTex.height) * BG_ZOOM;
   bgSprite.scale.set(s);
-  bgSprite.position.set(W / 2, H / 2);
+  bgDrift.mx = Math.max(0, ((bgTex.width * s) - W) / 2);    // 中央から左右に動ける幅
+  bgDrift.my = Math.max(0, ((bgTex.height * s) - H) / 2);   // 中央から上下に動ける幅
+  bgDrift.x = Math.min(Math.max(bgDrift.x, -bgDrift.mx), bgDrift.mx);
+  bgDrift.y = Math.min(Math.max(bgDrift.y, -bgDrift.my), bgDrift.my);
+  bgSprite.position.set((W / 2) + bgDrift.x, (H / 2) + bgDrift.y);
+}
+
+// 毎フレーム。端に着いたら向きを変える
+function updateBg(k){
+  if((bgSprite == null) || bgVfx.on || !bgSprite.visible) return;
+  bgDrift.x += bgDrift.vx * k;
+  bgDrift.y += bgDrift.vy * k;
+  if(bgDrift.x > bgDrift.mx){ bgDrift.x = bgDrift.mx; bgDrift.vx = -Math.abs(bgDrift.vx); }
+  if(bgDrift.x < -bgDrift.mx){ bgDrift.x = -bgDrift.mx; bgDrift.vx = Math.abs(bgDrift.vx); }
+  if(bgDrift.y > bgDrift.my){ bgDrift.y = bgDrift.my; bgDrift.vy = -Math.abs(bgDrift.vy); }
+  if(bgDrift.y < -bgDrift.my){ bgDrift.y = -bgDrift.my; bgDrift.vy = Math.abs(bgDrift.vy); }
+  bgSprite.position.set((W / 2) + bgDrift.x, (H / 2) + bgDrift.y);
 }
 
 // 取得は非同期なので、通し番号で新しい要求だけを採用する
@@ -408,15 +485,18 @@ function makeLineCtx(){
   lineCtx = LINE_COLORS.map((color) => new GraphicsContext().poly([0, 0, size, -150, size, 150]).fill(color));
   // 前の形は、それを使っている集中線が消えてから捨てる
   if(old.length > 0){
-    setTimeout(() => { for(let cnt=0;cnt<old.length;cnt++) old[cnt].destroy(); }, Math.max(LINES_MS, HIT_MS) + 500);
+    setTimeout(() => { for(let cnt=0;cnt<old.length;cnt++) old[cnt].destroy(); }, Math.max(LINES_MS, HIT_MS, FLY_MS_MAX) + 500);
   }
 }
 
-// zone の中で、乱数で位置を決める。zone が無いときは画面の中央
+// zone = {slot, count}(controller-map.mjs の controllerZone)。ZONE_RANGE の幅を count 個に分け、slot 番目(左から)の中で
+// 乱数で位置を決める。ばらつきの幅は、分ける数によらず 4つに分けたときと同じ(1つなら中央のまわりに出る)。
+// zone が無いときは画面の中央
 function zonePos(zone){
-  if(!(zone >= 0) || (zone >= ZONE_COUNT)) return {x: W / 2, y: H / 2};
-  let zw = (W * ZONE_RANGE) / ZONE_COUNT;   // 場所 1つの幅
-  let x = (W / 2) + (zw * (zone - ((ZONE_COUNT - 1) / 2))) + ((Math.random() * 2 - 1) * zw * ZONE_SPREAD_X);
+  if((zone == null) || !(zone.count >= 1) || !(zone.slot >= 0) || (zone.slot >= zone.count)) return {x: W / 2, y: H / 2};
+  let step = (W * ZONE_RANGE) / zone.count;    // 場所と場所の間
+  let zw = (W * ZONE_RANGE) / ZONE_COUNT;      // ばらつきのもとにする幅(4つに分けたときの 1つ分)
+  let x = (W / 2) + (step * (zone.slot - ((zone.count - 1) / 2))) + ((Math.random() * 2 - 1) * zw * ZONE_SPREAD_X);
   x = Math.min(Math.max(x, W * ZONE_MARGIN), W * (1 - ZONE_MARGIN));
   let y = (H / 2) + ((Math.random() * 2 - 1) * H * ZONE_SPREAD_Y);
   return {x: x, y: y};
@@ -455,7 +535,8 @@ async function initFaces(){
   for(let name in SETS){
     setTex[name] = {
       faces: await makeTexList(SETS[name].faces),
-      misses: await makeTexList(SETS[name].misses)
+      misses: await makeTexList(SETS[name].misses),
+      fly: (SETS[name].fly === true)
     };
   }
   faceTex = await Promise.all(FACES.map((u) => loadTexture(u)));
@@ -514,20 +595,49 @@ function addHit(item, level, zone){
   hits.push({group: group, lines: lines, spr: spr, base: item.base, speed: Math.random() * 0.2, ms: 0});
 }
 
+// 横切る絵を 1組出す(太鼓)。集中線と絵を一緒に、画面の外から外へ動かす
+function addFly(item, level){
+  if(hits.length >= HIT_MAX) removeHit(0);
+  let size = FACE_PX * FLY_SCALE;
+  let r = (Math.hypot(W, H) / 2) + size;              // 画面の外(どの向きでも見えない所)
+  let a = Math.random() * Math.PI * 2;                // 入ってくる向き
+  let dx = Math.cos(a), dy = Math.sin(a);
+  let off = (Math.random() * 2 - 1) * Math.min(W, H) * FLY_OFFSET;   // 通り道を横へずらす
+  let cx = (W / 2) - (dy * off), cy = (H / 2) + (dx * off);
+  let fly = {x0: cx - (dx * r), y0: cy - (dy * r), x1: cx + (dx * r), y1: cy + (dy * r),
+             ms: FLY_MS_MIN + (Math.random() * (FLY_MS_MAX - FLY_MS_MIN))};
+  let group = new Container();
+  group.position.set(fly.x0, fly.y0);
+  let lines = makeLines(level);
+  group.addChild(lines);
+  let spr = new Sprite(item.tex);
+  spr.anchor.set(0.5);
+  spr.scale.set(item.base * FLY_SCALE);
+  spr.rotation = Math.random() * Math.PI * 2;
+  group.addChild(spr);
+  hitContainer.addChild(group);
+  let spin = (FLY_SPIN_MIN + (Math.random() * (FLY_SPIN_MAX - FLY_SPIN_MIN))) * ((Math.random() < 0.5)? -1 : 1);
+  hits.push({group: group, lines: lines, spr: spr, base: item.base, speed: spin, ms: 0, fly: fly});
+}
+
 // 当たり。just: 食べものの絵の代わりに、丸く切り抜いた画像を出す(まだ作っていなければ、食べものの絵のまま)
 function addFace(index, setName, just, level, zone){
-  let list = pickSet(setName).faces;
+  let set = pickSet(setName);
+  let list = set.faces;
   if((index == undefined) || (index < 0) || (index >= list.length)) return;
   let item = ((just === true) && (justTex != null))? justTex : list[index];
-  addHit(item, level, zone);
+  if(set.fly) addFly(item, level);
+  else addHit(item, level, zone);
 }
 
 // はずれ
 function addKuso(index, setName, zone){
-  let list = pickSet(setName).misses;
+  let set = pickSet(setName);
+  let list = set.misses;
   if((index == undefined) || (list.length == 0)) return;
   index = ((index % list.length) + list.length) % list.length;   // 負の数でも 0〜 に収める
-  addHit(list[index], 0, zone);
+  if(set.fly) addFly(list[index], 0);
+  else addHit(list[index], 0, zone);
 }
 
 function removeHit(i){
@@ -545,6 +655,21 @@ function updateHits(ms, k){
   for(let cnt=hits.length-1;cnt>=0;cnt--){
     let h = hits[cnt];
     h.ms += ms;
+    if(h.fly != null){
+      // 横切る絵: 外から外へまっすぐ動かし、回す(大きさは変えない)。反対側の外に着いたら消す
+      let t = h.ms / h.fly.ms;
+      if(t >= 1){
+        removeHit(cnt);
+        continue;
+      }
+      h.group.position.set(h.fly.x0 + ((h.fly.x1 - h.fly.x0) * t), h.fly.y0 + ((h.fly.y1 - h.fly.y0) * t));
+      if(h.lines.visible){
+        if(h.ms >= LINES_MS) h.lines.visible = false;
+        else h.lines.rotation += BG_ROTATION_SPEED * k;
+      }
+      h.spr.rotation += h.speed * k;
+      continue;
+    }
     if(h.ms >= HIT_MS){
       removeHit(cnt);
       continue;
@@ -567,6 +692,11 @@ function updateHits(ms, k){
 async function initChicken(){
   let c = new Container();
   app.stage.addChild(c);
+  // 大当たりのレインボーの集中線。チキンのすぐ下(押したときの絵より上)に、画面を埋めるように出す
+  rainbow = new Container();
+  rainbow.visible = false;
+  c.addChild(rainbow);
+  makeRainbow();
   chickenSpr = new Sprite(await loadTexture(CHICKEN_IMAGE));
   chickenSpr.anchor.set(0.5, 0.1);
   chickenSpr.scale.set(0.1);
@@ -577,9 +707,71 @@ async function initChicken(){
 
 function layoutChicken(){
   chickenSpr.position.set(W / 2, (H / 2) - 6);
+  rainbow.position.set(W / 2, H / 2);
 }
 
-function startChicken(){
+// レインボーの集中線を作る(画面の大きさが変わったときも作り直す)。
+// 画面の中央から、色相を 1周に並べた RAINBOW_LINES 本の線を出す。長さは画面の対角線
+function makeRainbow(){
+  let old = rainbowCtx;
+  let size = Math.hypot(W, H);
+  let half = (Math.PI / RAINBOW_LINES) * RAINBOW_WIDTH;   // 1本の開き(半分)
+  let h = size * Math.tan(half);
+  rainbowCtx = new GraphicsContext().poly([0, 0, size, -h, size, h]).fill(0xFFFFFF);
+  rainbow.removeChildren().forEach((g) => g.destroy());
+  for(let cnt=0;cnt<RAINBOW_LINES;cnt++){
+    let line = new Graphics(rainbowCtx);
+    line.rotation = (Math.PI * 2 * cnt) / RAINBOW_LINES;
+    rainbow.addChild(line);
+  }
+  if(old != null) old.destroy();
+  tintRainbow();
+}
+
+// 色相(0〜360)から色を作る(彩度・明るさは最大)
+function hueColor(hue){
+  let h = (((hue % 360) + 360) % 360) / 60;
+  let x = 1 - Math.abs((h % 2) - 1);
+  let rgb = [[1, x, 0], [x, 1, 0], [0, 1, x], [0, x, 1], [x, 0, 1], [1, 0, x]][Math.floor(h) % 6];
+  return (Math.round(rgb[0] * 255) << 16) | (Math.round(rgb[1] * 255) << 8) | Math.round(rgb[2] * 255);
+}
+
+// 線ごとに、並びの順に色相をずらして色を付ける。rainbowHue を進めると、色が流れる
+function tintRainbow(){
+  let lines = rainbow.children;
+  for(let cnt=0;cnt<lines.length;cnt++){
+    lines[cnt].tint = hueColor(rainbowHue + ((360 * cnt) / lines.length));
+  }
+}
+
+function startRainbow(){
+  rainbowMs = RAINBOW_MS;
+  rainbow.alpha = 1;
+  rainbow.visible = true;
+}
+
+function stopRainbow(){
+  rainbowMs = 0;
+  rainbow.visible = false;
+}
+
+function updateRainbow(ms, k){
+  if(rainbowMs <= 0) return;
+  rainbow.rotation += RAINBOW_ROTATION_SPEED * k;
+  rainbowHue = (rainbowHue + (RAINBOW_HUE_SPEED * k)) % 360;
+  tintRainbow();
+  rainbowMs -= ms;
+  rainbow.alpha = Math.min(1, Math.max(0, rainbowMs / RAINBOW_FADE_MS));
+  if(rainbowMs <= 0) stopRainbow();
+}
+
+// rainbow: 大当たり。チキンの下にレインボーの集中線も出す(ふつうに鳴いたときは、出している最中のものはそのまま)
+function startChicken(withRainbow){
+  if(withRainbow === true) startRainbow();
+  // 出している最中にまた鳴いたら(ロックは 2秒、出している時間は 3秒)、頭からやり直す。
+  // やり直さないと、大きくなった続きからさらに大きくなっていく
+  chickenSpr.scale.set(0.1);
+  chickenSpr.rotation = 0;
   chickenMs = CHICKEN_MS;
   chickenSpr.visible = true;
 }
@@ -613,42 +805,43 @@ function addUser(ud){
   let idx = Number.isInteger(ud.index)? (((ud.index % faceTex.length) + faceTex.length) % faceTex.length) : 0;
   let tex = faceTex[idx];
 
+  // 並び: 顔(中心が原点。脈打つと 40px → 80px) / その右に名前 / 名前の下に得点。
+  // 得点は名前と重ならないように下の段に置き、大きめにして、伸び縮みはさせない(読みやすく)
   let face = new Sprite(tex);
-  let base = (tex.width > 0)? (40 / tex.width) : 1;
+  let base = (tex.width > 0)? (USER_FACE_PX / tex.width) : 1;
+  face.anchor.set(0.5);
   face.scale.set(base);
-  face.pivot.set(0, (tex.height * base) / 2);
-  face.position.set(60, 0);
+  face.position.set(0, 0);
 
+  let x = USER_FACE_PX + 4;   // 顔が 2倍になっても(半分の幅 = USER_FACE_PX)重ならない位置
   let name = makeText(String((ud.name != undefined)? ud.name : ""), 16, 0x000000, 4);
-  name.pivot.set(0, name.height / 2);
-  name.position.set(20, 0);
+  name.anchor.set(0, 1);
+  name.position.set(x, 2);    // 下の端を顔の中心の少し下に
 
-  let score = makeText("+" + ud.score, 14, 0xFF0000, 3);
-  score.pivot.set(0, score.height / 2);
-  score.position.set(60, 0);
+  let score = makeText("+" + ud.score, USER_SCORE_SIZE, 0xFF0000, 5);
+  score.anchor.set(0, 0);
+  score.position.set(x, 2);   // 名前のすぐ下
 
   let c = new Container();
   c.addChild(face);
   c.addChild(name);
   c.addChild(score);
-  c.position.set(-100, Math.floor(Math.random() * (H / 3)));
+  c.position.set(-100, USER_FACE_PX + Math.floor(Math.random() * (H / 3)));   // 顔が 2倍になっても上が切れないように
   usersContainer.addChild(c);
-  users.push({c: c, face: face, score: score, base: base, speed: Math.floor(Math.random() * 6) + 2});
+  users.push({c: c, face: face, base: base, speed: Math.floor(Math.random() * 6) + 2});
 }
 
 function updateUsers(k){
   userTick += k;
   if(userTick > 60000) userTick -= 60000;
   if(users.length == 0) return;
-  // 周期の中の位置(0〜16)。得点は 1 → 0.2 → 1 と伸び縮み、顔は 1〜9 の間だけ2倍
+  // 周期の中の位置(0〜16)。顔は 1〜9 の間だけ2倍(得点は読みやすいように動かさない)
   let p = userTick % USER_CYCLE;
   let half = USER_CYCLE / 2;
-  let scoreScale = 0.2 + (0.8 * (Math.abs(p - half) / half));
   let big = ((p >= 1) && (p < (half + 1)));
   for(let cnt=users.length-1;cnt>=0;cnt--){
     let u = users[cnt];
     u.c.position.x += u.speed * k;
-    u.score.scale.set(scoreScale);
     u.face.scale.set(big? (u.base * 2) : u.base);
     u.face.rotation += 0.01 * k;
     if(u.c.position.x >= (W + 100)){
@@ -1031,6 +1224,7 @@ function resize(w, h){
     bgVfx.resize(W, H);
     if(vfxHost != null) vfxHost.resize(W, H);
     makeLineCtx();
+    makeRainbow();
     layoutChicken();
     countdownContainer.position.set(W / 2, H / 2);
     layoutPlaying();
@@ -1144,7 +1338,7 @@ function handle(data){
   case "addFace": addFace(data.index, data.set, data.just, data.level, data.zone); break;
   case "addKuso": addKuso(data.index, data.set, data.zone); break;
   case "clearHits": clearHits(); break;
-  case "startChicken": startChicken(); break;
+  case "startChicken": startChicken(data.rainbow === true); break;
   case "addUser": addUser(data.user); break;
   case "countdown": showCountDown(data.text); break;
   case "countdownEnd": hideCountDown(); break;

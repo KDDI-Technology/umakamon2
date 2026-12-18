@@ -3,22 +3,31 @@
 // (C)2026 by KDDI Technology
 // Programmed by Claude Code
 //
-// 寿司セットの音(/wav/sushi/sounds.json にある 4組 32音)を鳴らす。
+// 寿司セットの音(/wav/sushi/sounds.json にある音。2026-12-18 から寿司の声 14音)を鳴らす。
+// 鳴らすたびに、再生速度を RATE_MIN〜RATE_MAX の乱数にする(声の高さも変わる)。
+// どの音を鳴らすかは、呼ぶ側(index.html の startAnim)が乱数で決める(絵とは合わせない)。
 // 呼び方は colabPlayer-cans.mjs と同じ(play / playSoundOnly)。
 // 缶への出力は、colabPlayer の設定(canMode)と缶(cans)をそのまま使う。
 // 音が 1 つも読めなかったときは length が 0 になる(呼ぶ側は、いまの音に切り替える)。
+// 太鼓の音(/wav/taiko/sounds.json。もとの寿司の 4組 32音)も、このクラスで鳴らす(options で一覧と速さを変える)。
 
 import { outputBus } from "/libs/posmp2.mjs";
 
 const LIST_URL = "/wav/sushi/sounds.json";
 const LEVEL = 0.7;     // 全体の音量。sounds.json の gain(音ごとにそろえる倍率)に掛ける
 const CAN_NUM = 8;     // 缶の数
+const RATE_MIN = 0.7;  // 再生速度の乱数の範囲(1 = もとの速さ)
+const RATE_MAX = 1.3;
 
 class sushiPlayer{
   // context: AudioContext / colab: colabPlayer(缶の設定をもらう。無くてもよい)
-  constructor(context, colab){
+  // options: {listUrl(音の一覧。既定は寿司), rateMin, rateMax(再生速度の乱数の範囲。既定 0.7〜1.3)}
+  constructor(context, colab, options = {}){
     this.context = context;
     this.colab = colab;
+    this.listUrl = options.listUrl || LIST_URL;
+    this.rateMin = (typeof options.rateMin == "number")? options.rateMin : RATE_MIN;
+    this.rateMax = (typeof options.rateMax == "number")? options.rateMax : RATE_MAX;
     this.sounds = [];    // {buffer, gain}
     this.gain = 1;
     this.output = null;  // 出力先。null なら posmp2 と同じ出口(outputBus)
@@ -37,13 +46,13 @@ class sushiPlayer{
   async load(){
     let list = null;
     try{
-      let res = await fetch(LIST_URL);
+      let res = await fetch(this.listUrl);
       if(res.ok) list = await res.json();
     }catch(e){
       list = null;
     }
     if((list == null) || !Array.isArray(list.sets)){
-      console.error("sushiPlayer: " + LIST_URL + " load failed");
+      console.error("sushiPlayer: " + this.listUrl + " load failed");
       return 0;
     }
     let items = [];
@@ -83,6 +92,7 @@ class sushiPlayer{
     this.context.resume();
     let src = this.context.createBufferSource();
     src.buffer = sound.buffer;
+    src.playbackRate.value = this.rateMin + (Math.random() * (this.rateMax - this.rateMin));
     let gain = this.context.createGain();
     gain.gain.value = this.gain * LEVEL * sound.gain * ((velocity == undefined)? 1 : velocity);
     src.connect(gain);

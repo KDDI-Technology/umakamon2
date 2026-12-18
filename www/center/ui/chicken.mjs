@@ -12,13 +12,14 @@ const DEB = false;
 
 const DEVICE_NAME = "XIAO RP2040";
 const NOTE_CHICKEN = 100;
-const LOCK_MS = 5000;   // 一度鳴いたら、この時間は次を受けない
+const LOCK_MS = 2000;   // 一度鳴いたら、この時間は次を受けない(2026-12-18 に 5秒 → 2秒)
 
 class chicken{
   constructor(){
     this.midi = null;
     this.onChicken = null;
     this.lockTimer = null;
+    this.onChange = null;
   }
   // Web MIDI が使えないときは null
   async init(){
@@ -31,7 +32,20 @@ class chicken{
     }
     if(this.midi == null) return null;
     this.midi.setHandler(this._onMIDI.bind(this), DEVICE_NAME);
+    // つないだ・抜いたときに知らせる(接続の表示「チキ接」用)
+    this.midi.setOnChange(() => {
+      if(this.onChange != null) this.onChange(this.getDevices());
+    });
     return this;
+  }
+  // いまつながっているチキン(MIDI の入力ポートの名前が DEVICE_NAME のもの)の名前の配列
+  getDevices(){
+    if(this.midi == null) return [];
+    return this.midi.inputs.filter((port) => (port.name == DEVICE_NAME)).map((port) => port.name);
+  }
+  // func(devices): つないだ・抜いたときに呼ぶ。devices は getDevices() と同じ
+  setOnChange(func){
+    this.onChange = func;
   }
   setOnChicken(func){
     this.onChicken = func;

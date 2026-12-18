@@ -136,7 +136,8 @@ class animation{
   }
   addKuso(index, set, zone){ this._post({type: "addKuso", index: index, set: set, zone: zone}); }
   clearHits(){ this._post({type: "clearHits"}); }
-  startChicken(){ this._post({type: "startChicken"}); }
+  // rainbow: 大当たり。チキンの下にレインボーの集中線も出す
+  startChicken(rainbow){ this._post({type: "startChicken", rainbow: rainbow === true}); }
   // ud = {name, icon, index, score}
   addUser(ud){
     if(ud == null) return;

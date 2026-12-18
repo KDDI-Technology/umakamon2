@@ -1,0 +1,257 @@
+{
+ "target": "taiko",
+ "sets": [
+  {
+   "key": "a",
+   "title": "木の音（拍子木・木魚ふう）",
+   "desc": "短くて乾いた、音程のある打楽器。低い順",
+   "items": [
+    {
+     "file": "/wav/taiko/a/1.mp3",
+     "src": "_wav/drums/others/O23tA6TQ8y81h4XvBcPfm.mp3",
+     "gain": 0.47,
+     "hz": 730,
+     "sec": 0.302
+    },
+    {
+     "file": "/wav/taiko/a/2.mp3",
+     "src": "_wav/drums/others/xxivWD9tVdT5qcb_LWnp4.mp3",
+     "gain": 0.21,
+     "hz": 886,
+     "sec": 0.081
+    },
+    {
+     "file": "/wav/taiko/a/3.mp3",
+     "src": "_wav/drums/others/lqoRdyTpGAlaftZ8cA8au.mp3",
+     "gain": 0.93,
+     "hz": 1007,
+     "sec": 0.128
+    },
+    {
+     "file": "/wav/taiko/a/4.mp3",
+     "src": "_wav/drums/others/anQsSrwARECdoNcou_5p7.mp3",
+     "gain": 0.62,
+     "hz": 1105,
+     "sec": 0.104
+    },
+    {
+     "file": "/wav/taiko/a/5.mp3",
+     "src": "_wav/drums/others/aY9aseA0zSVTwb046qcIK.mp3",
+     "gain": 0.91,
+     "hz": 1112,
+     "sec": 0.128
+    },
+    {
+     "file": "/wav/taiko/a/6.mp3",
+     "src": "_wav/drums/others/fxjEP21-MTEoSVeYOhooG.mp3",
+     "gain": 0.77,
+     "hz": 1263,
+     "sec": 0.267
+    },
+    {
+     "file": "/wav/taiko/a/7.mp3",
+     "src": "_wav/drums/others/xJab0AdK2Mc6f20PwNp_U.mp3",
+     "gain": 0.78,
+     "hz": 2110,
+     "sec": 0.081
+    },
+    {
+     "file": "/wav/taiko/a/8.mp3",
+     "src": "_wav/drums/others/uOO01e1HCxdAlbNUomu5Y.mp3",
+     "gain": 1.0,
+     "hz": 2412,
+     "sec": 0.104
+    }
+   ]
+  },
+  {
+   "key": "b",
+   "title": "太鼓ふう",
+   "desc": "低くて余韻のある太鼓の音。低い順",
+   "items": [
+    {
+     "file": "/wav/taiko/b/1.mp3",
+     "src": "_wav/drums/toms/jBKMu5fF8B9Qp8ftrsZ5V.mp3",
+     "gain": 0.26,
+     "hz": 68,
+     "sec": 0.557
+    },
+    {
+     "file": "/wav/taiko/b/2.mp3",
+     "src": "_wav/drums/toms/T50-JGkZbA6io89hKuI3L.mp3",
+     "gain": 0.3,
+     "hz": 77,
+     "sec": 0.964
+    },
+    {
+     "file": "/wav/taiko/b/3.mp3",
+     "src": "_wav/drums/toms/9itVoJZtYUc86Uu67M_7c.mp3",
+     "gain": 0.44,
+     "hz": 80,
+     "sec": 0.569
+    },
+    {
+     "file": "/wav/taiko/b/4.mp3",
+     "src": "_wav/drums/toms/VMckhcfDn36Rkzoa7PTRG.mp3",
+     "gain": 0.4,
+     "hz": 108,
+     "sec": 0.557
+    },
+    {
+     "file": "/wav/taiko/b/5.mp3",
+     "src": "_wav/drums/toms/MAR6-w3VGm17nCgXxuesj.mp3",
+     "gain": 0.34,
+     "hz": 122,
+     "sec": 0.511
+    },
+    {
+     "file": "/wav/taiko/b/6.mp3",
+     "src": "_wav/drums/toms/te8wNv8ls1rQLiROT-5si.mp3",
+     "gain": 0.34,
+     "hz": 138,
+     "sec": 0.546
+    },
+    {
+     "file": "/wav/taiko/b/7.mp3",
+     "src": "_wav/drums/toms/10SzHQ1fVOp60gx5eHz5k.mp3",
+     "gain": 0.28,
+     "hz": 148,
+     "sec": 0.406
+    },
+    {
+     "file": "/wav/taiko/b/8.mp3",
+     "src": "_wav/drums/others/T1nq00uydoPtcU9CYJu6v.mp3",
+     "gain": 0.48,
+     "hz": 210,
+     "sec": 0.534
+    }
+   ]
+  },
+  {
+   "key": "c",
+   "title": "ポップな効果音",
+   "desc": "音程のはっきりした短い効果音。低い順",
+   "items": [
+    {
+     "file": "/wav/taiko/c/1.mp3",
+     "src": "_wav/efx/1n0nP99PUko5EFusNgq1S.mp3",
+     "gain": 0.91,
+     "hz": 312,
+     "sec": 0.383
+    },
+    {
+     "file": "/wav/taiko/c/2.mp3",
+     "src": "_wav/efx/6v1cguaS5hEiez4zDZ1HS.mp3",
+     "gain": 0.49,
+     "hz": 410,
+     "sec": 0.418
+    },
+    {
+     "file": "/wav/taiko/c/3.mp3",
+     "src": "_wav/efx/84OxYw2iKJlQP48cY85qk.mp3",
+     "gain": 0.71,
+     "hz": 440,
+     "sec": 0.395
+    },
+    {
+     "file": "/wav/taiko/c/4.mp3",
+     "src": "_wav/efx/SgNkIV4gvvqc_ogk2v55b.mp3",
+     "gain": 0.57,
+     "hz": 447,
+     "sec": 0.372
+    },
+    {
+     "file": "/wav/taiko/c/5.mp3",
+     "src": "_wav/efx/L_pRPIPnG6JuMznfdIpBl.mp3",
+     "gain": 0.57,
+     "hz": 523,
+     "sec": 0.29
+    },
+    {
+     "file": "/wav/taiko/c/6.mp3",
+     "src": "_wav/efx/V7mNf1QO5nDqeS40-r_p6.mp3",
+     "gain": 0.6,
+     "hz": 635,
+     "sec": 0.604
+    },
+    {
+     "file": "/wav/taiko/c/7.mp3",
+     "src": "_wav/efx/e2X6vTNOEtBAi0OkM484U.mp3",
+     "gain": 0.85,
+     "hz": 865,
+     "sec": 0.395
+    },
+    {
+     "file": "/wav/taiko/c/8.mp3",
+     "src": "_wav/efx/0JU33idekAMsrViH-OlJ7.mp3",
+     "gain": 0.84,
+     "hz": 1407,
+     "sec": 0.348
+    }
+   ]
+  },
+  {
+   "key": "d",
+   "title": "きらきら（鈴・ベルふう）",
+   "desc": "高くて澄んだ、少し余韻のある音。低い順",
+   "items": [
+    {
+     "file": "/wav/taiko/d/1.mp3",
+     "src": "_wav/drums/others/uhmp03H6s119R0FV-_0mz.mp3",
+     "gain": 0.7,
+     "hz": 2150,
+     "sec": 0.592
+    },
+    {
+     "file": "/wav/taiko/d/2.mp3",
+     "src": "_wav/efx/9WftnB6vQV5uTaTCJSqA7.mp3",
+     "gain": 0.57,
+     "hz": 2725,
+     "sec": 0.29
+    },
+    {
+     "file": "/wav/taiko/d/3.mp3",
+     "src": "_wav/efx/Vmp1qE3sEXSMA8HfxQuqK.mp3",
+     "gain": 0.57,
+     "hz": 3568,
+     "sec": 0.755
+    },
+    {
+     "file": "/wav/taiko/d/4.mp3",
+     "src": "_wav/drums/others/8CT2kBV1yo0ErI0kQUUlp.mp3",
+     "gain": 0.96,
+     "hz": 3927,
+     "sec": 0.139
+    },
+    {
+     "file": "/wav/taiko/d/5.mp3",
+     "src": "_wav/efx/ilUal-rn7I1eTn7ZUp0K2.mp3",
+     "gain": 0.91,
+     "hz": 5000,
+     "sec": 0.372
+    },
+    {
+     "file": "/wav/taiko/d/6.mp3",
+     "src": "_wav/drums/others/ANlIZrlr2LlZFzWMexXVc.mp3",
+     "gain": 0.39,
+     "hz": 5110,
+     "sec": 0.163
+    },
+    {
+     "file": "/wav/taiko/d/7.mp3",
+     "src": "_wav/drums/others/Eo6qyG2Kz_lvS7JGezj4Q.mp3",
+     "gain": 0.59,
+     "hz": 6807,
+     "sec": 0.337
+    },
+    {
+     "file": "/wav/taiko/d/8.mp3",
+     "src": "_wav/drums/others/FfonhY0wGJ6D4GmIr-uL-.mp3",
+     "gain": 0.71,
+     "hz": 6889,
+     "sec": 0.128
+    }
+   ]
+  }
+ ]
+}

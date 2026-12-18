@@ -38,7 +38,7 @@ MIT
 ご利用の際は配布元のライセンスをご確認ください。
 
 ### 利用させていただいたリソース提供サイト（敬称略）
-- 食材のイラスト→[かわいいフリー素材集 いらすとや](https://www.irasutoya.com)
+- 食材・太鼓セットのイラスト→[かわいいフリー素材集 いらすとや](https://www.irasutoya.com)
 - 寿司のイラスト→[すしアプリ](https://github.com/KDDI-Technology/sushi-app2026) のメンバー制作（オリジナル）
 - 背景画像→[長崎県観光連盟](https://www.nagasaki-tabinet.com)、[TripArts Music](https://mz4u.net)
 - 効果音(笛の音)→[Springin](https://www.springin.org/sound-stock)

@@ -4,5 +4,5 @@
 // Programmed by Claude Code
 //
 // バージョンを上げるときは、ここと package.json の version を合わせて書き換える。
-export const VERSION = "0.8.0";
+export const VERSION = "0.8.1";
 export default VERSION;
