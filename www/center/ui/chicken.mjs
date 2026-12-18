@@ -54,6 +54,10 @@ class chicken{
     const message = e.data[0] & 0xf0;
     if(DEB) console.log("chicken.onMIDI() mes: " + message + " d1:" + e.data[1] + " d2:" + e.data[2]);
     if((message != 0x90) || (e.data[1] != NOTE_CHICKEN)) return;
+    this.trigger();
+  }
+  // チキンが鳴いたことにする(MIDI と、キーボードのテスト発火から)。LOCK_MS の間は次を受けない
+  trigger(){
     if(this.lockTimer != null) return;
     this.lockTimer = setTimeout(() => {
       this.lockTimer = null;

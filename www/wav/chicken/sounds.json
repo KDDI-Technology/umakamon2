@@ -1,0 +1,87 @@
+{
+ "target": "chicken",
+ "sets": [
+  {
+   "key": "cluck",
+   "title": "チキンの声",
+   "desc": "チキンが鳴いたときに 1つを乱数で鳴らす。gain は音の大きさ(RMS)を、いちばん小さい 261218_2201 にそろえる倍率(1 より大きくはしない)",
+   "items": [
+    {
+     "file": "/wav/chicken/261218_2201.wav",
+     "gain": 1.0,
+     "sec": 3.7
+    },
+    {
+     "file": "/wav/chicken/261218_2202.wav",
+     "gain": 0.67,
+     "sec": 2.83
+    },
+    {
+     "file": "/wav/chicken/261218_2202_01.wav",
+     "gain": 0.63,
+     "sec": 0.848
+    },
+    {
+     "file": "/wav/chicken/261218_2202_02.wav",
+     "gain": 0.54,
+     "sec": 2.31
+    },
+    {
+     "file": "/wav/chicken/261218_2202_03.wav",
+     "gain": 0.69,
+     "sec": 4.28
+    },
+    {
+     "file": "/wav/chicken/261218_2202_04.wav",
+     "gain": 0.75,
+     "sec": 4.15
+    },
+    {
+     "file": "/wav/chicken/261218_2203.wav",
+     "gain": 0.52,
+     "sec": 0.246
+    },
+    {
+     "file": "/wav/chicken/261218_2203_01.wav",
+     "gain": 0.74,
+     "sec": 0.33
+    },
+    {
+     "file": "/wav/chicken/261218_2203_02.wav",
+     "gain": 0.46,
+     "sec": 0.19
+    },
+    {
+     "file": "/wav/chicken/261218_2203_03.wav",
+     "gain": 0.52,
+     "sec": 0.48
+    },
+    {
+     "file": "/wav/chicken/261218_2203_04.wav",
+     "gain": 0.6,
+     "sec": 6.55
+    },
+    {
+     "file": "/wav/chicken/261218_2205.wav",
+     "gain": 0.71,
+     "sec": 2.57
+    },
+    {
+     "file": "/wav/chicken/261218_2205_01.wav",
+     "gain": 0.75,
+     "sec": 2.07
+    },
+    {
+     "file": "/wav/chicken/261218_2205_02.wav",
+     "gain": 0.43,
+     "sec": 2.55
+    },
+    {
+     "file": "/wav/chicken/261218_2205_03.wav",
+     "gain": 0.78,
+     "sec": 12.23
+    }
+   ]
+  }
+ ]
+}

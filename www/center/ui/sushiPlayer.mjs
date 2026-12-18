@@ -9,7 +9,8 @@
 // 呼び方は colabPlayer-cans.mjs と同じ(play / playSoundOnly)。
 // 缶への出力は、colabPlayer の設定(canMode)と缶(cans)をそのまま使う。
 // 音が 1 つも読めなかったときは length が 0 になる(呼ぶ側は、いまの音に切り替える)。
-// 太鼓の音(/wav/taiko/sounds.json。もとの寿司の 4組 32音)も、このクラスで鳴らす(options で一覧と速さを変える)。
+// 太鼓の音(/wav/taiko/sounds.json。もとの寿司の 4組 32音)と、チキンの声(/wav/chicken/sounds.json)も、
+// このクラスで鳴らす(options で一覧と速さと音量を変える)。
 
 import { outputBus } from "/libs/posmp2.mjs";
 
@@ -21,13 +22,14 @@ const RATE_MAX = 1.3;
 
 class sushiPlayer{
   // context: AudioContext / colab: colabPlayer(缶の設定をもらう。無くてもよい)
-  // options: {listUrl(音の一覧。既定は寿司), rateMin, rateMax(再生速度の乱数の範囲。既定 0.7〜1.3)}
+  // options: {listUrl(音の一覧。既定は寿司), rateMin, rateMax(再生速度の乱数の範囲。既定 0.7〜1.3), level(全体の音量。既定 LEVEL)}
   constructor(context, colab, options = {}){
     this.context = context;
     this.colab = colab;
     this.listUrl = options.listUrl || LIST_URL;
     this.rateMin = (typeof options.rateMin == "number")? options.rateMin : RATE_MIN;
     this.rateMax = (typeof options.rateMax == "number")? options.rateMax : RATE_MAX;
+    this.level = (typeof options.level == "number")? options.level : LEVEL;
     this.sounds = [];    // {buffer, gain}
     this.gain = 1;
     this.output = null;  // 出力先。null なら posmp2 と同じ出口(outputBus)
@@ -94,7 +96,7 @@ class sushiPlayer{
     src.buffer = sound.buffer;
     src.playbackRate.value = this.rateMin + (Math.random() * (this.rateMax - this.rateMin));
     let gain = this.context.createGain();
-    gain.gain.value = this.gain * LEVEL * sound.gain * ((velocity == undefined)? 1 : velocity);
+    gain.gain.value = this.gain * this.level * sound.gain * ((velocity == undefined)? 1 : velocity);
     src.connect(gain);
     gain.connect((this.output != null)? this.output : outputBus(this.context));
     src.start((at == null)? 0 : at);

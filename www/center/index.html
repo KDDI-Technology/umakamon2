@@ -763,6 +763,10 @@ await sushiSmp.load();
 // 太鼓セットの音(もとの寿司の音 4組 32音。/wav/taiko/sounds.json)。速さは変えない
 const taikoSmp = new SushiPlayer(ac, smp2, {listUrl: "/wav/taiko/sounds.json", rateMin: 1, rateMax: 1});
 await taikoSmp.load();
+// チキンの声(/wav/chicken/sounds.json。録音したチキンの声 15音)。寿司と同じく、速さ(高さ)を 70〜130% の乱数にする。
+// 音量は寿司の声より大きめ(level 1。sounds.json の gain は、音の大きさを 1 本目にそろえる倍率)
+const chickenSmp = new SushiPlayer(ac, smp2, {listUrl: "/wav/chicken/sounds.json", level: 1});
+await chickenSmp.load();
 
 import Efx from "./ui/efxPlayer.mjs";
 const efx = new Efx(ac);
@@ -857,6 +861,8 @@ function chickenDraw(){
   return {tier, score};
 }
 chicken.setOnChicken(()=>{
+  // 鳴いたらすぐに、チキンの声を 1つ乱数で鳴らす(クオンタイズはしない。缶には出さない)
+  if(chickenSmp.length > 0) chickenSmp.playSoundOnly(null, Math.floor(Math.random() * chickenSmp.length), 1);
   const {tier, score} = chickenDraw();
   console.log("chicken: "+tier.name+" score="+score);
   const playing = (game.getStatus() == 2);
@@ -1315,13 +1321,14 @@ document.body.onkeydown = function(ev){
   }
   switch(ev.keyCode){
   case 32: $start.click();  break;  // space
-  case 48: testFire(controllerMap.key0,"key0");  break;  // 0
+  // テスト発火: そのコントローラーを 1回押した(叩いた)ことにする。得点の決め方も本物と同じ
+  case 48: testButton(controllerMap.key0,"key0");  break;  // 0 ファミコン
   case 49: gameStart(); break;  // 1
-  case 50: testFire(controllerMap.key2,"key2"); break; // 2
-  case 57: testFire(controllerMap.key9,"key9"); break; // 9
-  case 51: testFire(controllerMap.key3,"key3"); break; // 3 (太鼓のテスト発火)
-  case 52: ; break; // 4
-  case 53: ; break; // 5
+  // 2〜5 は空けておく。1ボタンは 0 とほぼ同じ動きなので、0 で兼ねる
+  case 54: testTaiko("key6"); break; // 6 太鼓
+  case 55: chicken.trigger(); break; // 7 チキン(2秒は次を受けない)
+  case 56: testSponge("key8"); break; // 8 カステラ
+  case 57: testPiezo("key9"); break; // 9 寿司
   case 67: toggleCanMode(); break; // c
   case 69: resetGame(); break; // e
   case 82: uirank.click(); break; // r
@@ -1443,9 +1450,29 @@ function gameStart(){
   }
 }
 
-function testFire(set,ctrl){
-  const score = Math.floor(Math.random()*60);
-  fire(score,undefined,set,ctrl);
+// キーボードのテスト発火。本物のコントローラーと同じ得点の決め方で、それらしい値を乱数で作る。
+// 倍々ボーナスの続けた回数は、キーごとに数える(本物のコントローラーとは別)。
+// ファミコン(1ボタンも同じ): 1〜8番の絵と buttonScore
+function testButton(set,ctrl){
+  const just = startAnim(1 + Math.floor(Math.random() * 8),undefined,set,ctrl);
+  if(game.getStatus() == 2){
+    const score = buttonScore();
+    game.addScore(just ? (score * just) : score,"center",just,isCombo(just));
+  }
+}
+// 寿司: ベロシティ。9割はプラス(1〜21)、1割はマイナス(22〜41。実機で測った最大が 41)
+function testPiezo(ctrl){
+  const v = (Math.random() < 0.9)? (1 + Math.floor(Math.random() * 21)) : (22 + Math.floor(Math.random() * 20));
+  onPiezo(v,ctrl);
+}
+// 太鼓: ベロシティ。9割はプラス(33〜126。連打〜1打ずつの見込み)、1割はマイナス(127)
+function testTaiko(ctrl){
+  const v = (Math.random() < 0.9)? (33 + Math.floor(Math.random() * 94)) : 127;
+  onTaiko(v,ctrl);
+}
+// カステラ: 値。実機で測った範囲(2〜74)から乱数。63 からマイナスなので、約 16% がマイナス
+function testSponge(ctrl){
+  onSponge(2 + Math.floor(Math.random() * 73),ctrl);
 }
 
 // カステラとピエゾで出す絵の番号。長崎の食べものはカステラ(0番)に決めておく。

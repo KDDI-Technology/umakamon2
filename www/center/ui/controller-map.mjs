@@ -12,10 +12,11 @@ const controllerMap = {
   onebtn: "nagasaki",    // 1ボタンMIDIコントローラー
   piezo: "sushi",        // ピエゾのコントローラー(mi:muz piezo。何台つないでも寿司)
   taiko: "taiko",        // 太鼓(mimuz-link の taiko。何台つないでも太鼓)
-  key0: "nagasaki",      // キーボードの 0(テスト発火)
-  key2: "sushi",         // キーボードの 2(寿司のテスト発火)
-  key9: "sushi",         // キーボードの 9(同上)
-  key3: "taiko"          // キーボードの 3(太鼓のテスト発火)
+  key0: "nagasaki",      // キーボードの 0(ファミコンのテスト発火。1ボタンも同じ動きなので、これで兼ねる)
+  key9: "sushi",         // キーボードの 9(寿司のテスト発火)
+  key6: "taiko"          // キーボードの 6(太鼓のテスト発火)
+  // キーボードの 8(カステラのテスト発火)は、カステラと同じく spongeSet で決める(1台目の長崎の食べもの)。
+  // キーボードの 7 はチキンのテスト発火(絵のセットは使わない)
 };
 
 // カステラ(スポンジ)コントローラー。2台を使い分ける(1台目 = 長崎の食べもの / 2台目 = 寿司)。
@@ -71,9 +72,9 @@ const CENTER_KIND = "sponge";   // 3つのときに中央に置く種類
 const KINDS = {
   gamepad: "gamepad",
   onebtn: "onebtn",
-  key0: "gamepad",   // テスト発火(長崎の食べもの)は、ファミコンのコントローラーの場所
-  key2: "piezo",     // テスト発火(寿司)は、寿司の場所
-  key9: "piezo"
+  key0: "gamepad",   // テスト発火(ファミコン)は、ファミコンのコントローラーの場所
+  key9: "piezo",     // テスト発火(寿司)は、寿司の場所
+  key8: "sponge"     // テスト発火(カステラ)は、カステラの場所
 };
 const SPONGE_KIND_PREFIX = SPONGE_PREFIX;   // カステラ(spongeMIDI)は、何台でもカステラの場所
 const PIEZO_PREFIX = "mi:muz:piezo-";       // 寿司(mi:muz piezo)は、何台でも寿司の場所
