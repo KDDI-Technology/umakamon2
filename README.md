@@ -2,7 +2,7 @@
 
 ![umakamon2](./www/img/umakamon-logo.png)
 
-「ながさき　うまかもん2」の開発用リポジトリです。
+フィジカルWebアプリ「ながさき　うまかもん2」の開発用リポジトリです。
 
 [ながさき　うまかもん](https://github.com/KDDI-Technology/umakamon-app) をベースにしています。
 
