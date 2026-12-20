@@ -30,7 +30,7 @@ npm start
 開発者向け
 
 - [デプロイ手順](./doc/deploy.md) : clone、`.env`、フォント、起動、BGM のサーバー（rg-lite）
-- [設計メモ](./doc/design.md) : 構成、プレイ動画、RG の VFX と RG から読むもの、ランキングの保存、缶の遅延、`.env` の項目
+- [設計メモ](./doc/design.md) : 構成、プレイ動画、RG から読むもの、ランキングの保存、缶の遅延、`.env` の項目
 
 ## ライセンス
 
@@ -46,5 +46,4 @@ MIT
 - 効果音(笛の音)→[Springin](https://www.springin.org/sound-stock)
 - 効果音(声)→[Web版 VoiceVox](https://www.voicevox.su-shiki.com)
 - 効果音(上記以外)→[TripArts Music](https://mz4u.net)
-- VFX→[TripArts Music](https://mz4u.net)
 - 生成BGM→[TripArts Music](https://mz4u.net)

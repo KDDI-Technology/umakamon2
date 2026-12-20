@@ -26,18 +26,18 @@ const MOVIE_ID = /^[0-9a-f]{24}$/;
 const MOVIE_EXTS = ["mp4", "webm"];
 const MOVIE_CLEAN_MS = 10 * 60 * 1000;
 
-// RG のファイル(/dependencies/rg/。player と音源、VFX)。RG にあるものは、RG から取ってきて配る
+// RG のファイル(/dependencies/rg/。player と音源、MIDI)。RG にあるものは、RG から取ってきて配る
 // (RG が更新されるたびにファイルをコピーしなくて済むように)。
 // RG_SRC = RG の libs フォルダの URL(既定) / サーバーの中のフォルダ(RG を clone してある場合) / "off"(このリポジトリのコピーだけを使う)。
 // 取れなかったファイルは、このリポジトリのコピー(www/dependencies/rg/)を配る。
 const RG_SRC = (process.env.RG_SRC != undefined)? process.env.RG_SRC.trim() : "https://capp.mz4u.net/libs2026";
-// RG から取らないファイル。deps の Pixi は、本体の Pixi を出し直すこのアプリのファイル(RG のものを配ると Pixi が 2つになる)
-const RG_VFX_LOCAL = ["deps/pixi-v8-webworker.min.mjs"];
-const RG_VFX_TTL_MS = 5 * 60 * 1000;         // RG から取ったものを覚えておく長さ(この間は取り直さない)
-const RG_VFX_TIMEOUT_MS = 5000;
-const RG_VFX_CACHE_MAX = 300;                // 覚えておくファイルの数の上限(超えたら全部忘れる)
-const RG_VFX_MAX_BYTES = 20 * 1024 * 1024;
-const RG_VFX_TYPES = {
+// RG から取るもの(フォルダかファイル。この外は RG へ取りに行かない)
+const RG_DIRS = ["audios/", "deps/pomidi.mjs"];
+const RG_TTL_MS = 5 * 60 * 1000;         // RG から取ったものを覚えておく長さ(この間は取り直さない)
+const RG_TIMEOUT_MS = 5000;
+const RG_CACHE_MAX = 300;                // 覚えておくファイルの数の上限(超えたら全部忘れる)
+const RG_MAX_BYTES = 20 * 1024 * 1024;
+const RG_TYPES = {
   mjs: "application/javascript; charset=UTF-8", js: "application/javascript; charset=UTF-8",
   json: "application/json; charset=UTF-8", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg",
   webp: "image/webp", svg: "image/svg+xml", wasm: "application/wasm", txt: "text/plain; charset=UTF-8"
@@ -265,27 +265,27 @@ async function resetRanking(){
 ///////////////////////////////////////////////////////////////////////
 // RG のファイルを RG から取ってきて配る
 
-let rgVfxCache = {};   // key = ファイルの相対パス : {at, body(無ければ null), type}
+let rgCache = {};   // key = ファイルの相対パス : {at, body(無ければ null), type}
 
 // RG から 1つ取る。取れたら {body, type}、無い・取れないなら null
-async function fetchRgVfx(rel, type){
+async function fetchRg(rel, type){
   try{
-    let res = await fetch(RG_SRC.replace(/\/+$/, "")+"/"+rel, {signal: AbortSignal.timeout(RG_VFX_TIMEOUT_MS)});
+    let res = await fetch(RG_SRC.replace(/\/+$/, "")+"/"+rel, {signal: AbortSignal.timeout(RG_TIMEOUT_MS)});
     if(!res.ok) return null;
     let body = Buffer.from(await res.arrayBuffer());
-    if(body.length > RG_VFX_MAX_BYTES) return null;
+    if(body.length > RG_MAX_BYTES) return null;
     return {body: body, type: type};
   }catch(err){
     return null;
   }
 }
 
-async function rgVfx(req, res, next){
+async function rgFiles(req, res, next){
   if(((req.method != "GET") && (req.method != "HEAD")) || (RG_SRC == "") || (RG_SRC == "off")) return next();
   let rel = decodeURIComponent(req.path).replace(/^\/+/, "");
   let ext = rel.split(".").pop().toLowerCase();
-  // 英数字と - _ . / だけ。上のフォルダへは出さない。決まった種類のファイルだけ
-  if(!/^[A-Za-z0-9_\-./]+$/.test(rel) || (rel.indexOf("..") >= 0) || !(ext in RG_VFX_TYPES) || (RG_VFX_LOCAL.indexOf(rel) >= 0)) return next();
+  // 英数字と - _ . / だけ。上のフォルダへは出さない。決まったフォルダの、決まった種類のファイルだけ
+  if(!/^[A-Za-z0-9_\-./]+$/.test(rel) || (rel.indexOf("..") >= 0) || !(ext in RG_TYPES) || !RG_DIRS.some((d) => rel.startsWith(d))) return next();
   if(!/^https?:\/\//.test(RG_SRC)){
     // サーバーの中のフォルダ
     let file = path.join(path.resolve(RG_SRC), rel);
@@ -295,14 +295,14 @@ async function rgVfx(req, res, next){
     res.set("X-Rg-Src", "dir");
     return res.sendFile(file);
   }
-  let hit = rgVfxCache[rel];
+  let hit = rgCache[rel];
   let from = "cache";
-  if((hit == undefined) || ((Date.now() - hit.at) > RG_VFX_TTL_MS)){
-    let got = await fetchRgVfx(rel, RG_VFX_TYPES[ext]);
+  if((hit == undefined) || ((Date.now() - hit.at) > RG_TTL_MS)){
+    let got = await fetchRg(rel, RG_TYPES[ext]);
     if(got != null){
       hit = {at: Date.now(), body: got.body, type: got.type};
       from = "rg";
-      if(rgVfxCache[rel] == undefined) log("rg : "+rel+" from RG ("+got.body.length+" bytes)");
+      if(rgCache[rel] == undefined) log("rg : "+rel+" from RG ("+got.body.length+" bytes)");
     }else if((hit != undefined) && (hit.body != null)){
       hit.at = Date.now();   // 取り直せなかった。前に取ったものを使い続ける
       from = "stale";
@@ -310,8 +310,8 @@ async function rgVfx(req, res, next){
       if(hit == undefined) log("rg : "+rel+" not available from RG. use the copy in this repository");
       hit = {at: Date.now(), body: null, type: null};
     }
-    if(Object.keys(rgVfxCache).length >= RG_VFX_CACHE_MAX) rgVfxCache = {};   // でたらめな名前で増やされないように
-    rgVfxCache[rel] = hit;
+    if(Object.keys(rgCache).length >= RG_CACHE_MAX) rgCache = {};   // でたらめな名前で増やされないように
+    rgCache[rel] = hit;
   }
   if(hit.body == null) return next();
   res.set("Content-Type", hit.type);
@@ -374,7 +374,7 @@ async function runExpressApp() {
       res.sendFile(file);
     }
   });
-  app.use('/dependencies/rg',rgVfx);
+  app.use('/dependencies/rg',rgFiles);
   app.use('/center',basicAuth,express.static('./www/center'));
   app.use('/',express.static('./www'));
 }

@@ -33,7 +33,7 @@
 - `www/center/ui/bg-vfx.mjs` : 背景の VFX（ワーカーの中で動く）。曲が鳴っている間だけ、背景画像を 1枚のシェーダーで描き直す。拍ごとに拡大（約 2倍、1.0倍以上）・フォーカスの移動・回転、長さも中身も乱数で決めた区間（1〜8拍）ごとにタイリング・白黒・ASCII・ドットを切り替える（効果なしの区間も混ざる）。分割が細かくなっていく区間（鏡写しのタイルは 16分割まで、ただのタイルは 32 か 64分割までで、タイルごとに明るさが変わる）、16分ごとに 4回続けて変わるところ、1フレームだけの差し込み（反転など）もある。拍の位置は `bgm.clock()` を 250ms ごとにワーカーへ送る。`?vfx=0` で外す、`?vfx=ascii`（`dot` / `gray` / `tile` / `fine` / `mosaic` / `plain`）で効果を 1つに固定
 - `www/center/ui/recorder.mjs` / `movie.mjs` : プレイの録画。カウントダウンの頭からランキングの表示 3 秒までを、canvas の絵とゲームの音（BGM を含む）で mp4 に録り、サーバーへ送る。ランキングと一緒に、再生ページの QR コードを出す
 - `www/movie/` : プレイ動画の再生・保存のページ（`/movie/?id=<ID>`。認証なし。ID は推測できない乱数）
-- `www/dependencies/rg/` : RG（TripArts Music）の player 一式と VFX のコピー（無改変）。ふだんはサーバーが RG から取ってきたものを配り、ここにあるのは予備（下の「RG から読むもの」）
+- `www/dependencies/rg/` : RG（TripArts Music）の player 一式と MIDI のコピー（無改変）。ふだんはサーバーが RG から取ってきたものを配り、ここにあるのは予備（下の「RG から読むもの」）
 - `www/pusher/wav/colab` : RG の player が読む場所。`www/wav/colab` へのシンボリックリンク
 - `www/dependencies/` : 外部からコピーしたファイル
 
@@ -56,35 +56,6 @@ center が録った動画は、サーバーの `movies/`（git の管理外）�
 - 動画の受け取り（`PUT /center/api/movie/<ID>`）は BASIC 認証の内側、再生ページと動画の配信（`/movie/`、`/movie/file/<ID>`）は認証なしです。
 - 録画できない環境（`MediaRecorder` が mp4 にも webm にも対応していない）では、録画も QR コードも出ません。
 
-## RG の VFX
-
-RG（TripArts Music）で作った VFX を、書き換えずに取り込めるようにしてあります。RG と同じホスト（`vfxHost.mjs`）と操作役（`vfxController.mjs`）を `www/dependencies/rg/vfx/` に置き、描画のワーカーに載せています。VFX の書き方の決まり（1 ファイル 1 クラス。`constructor(ctx)` / `container` / `init` / `start` / `stop` / `update(dt)` / `tick` など）は、`www/dependencies/rg/vfx/sample.mjs` の先頭のコメントのとおりで、RG と同じです。
-
-VFX のファイルは、サーバーが RG から取ってきて配ります（下の「RG から読むもの」）。RG 側で VFX を足したり直したりすれば、こちらは何もしなくても読み込まれます。
-
-どの VFX を使うかは、`www/center/ui/rgvfx-config.mjs` で決めます。合うもの・合わないものがあるので、RG の表（`vfxList.mjs`）のうち、ここに書いたものだけを読み込みます。書いていない VFX は読み込みません（RG 側で VFX が増えても、ここに足すまでは何も変わりません）。
-
-| 設定 | 内容 |
-|---|---|
-| `RGVFX_USE` | 読み込む VFX（使えるようにするもの） |
-| `RGVFX_SONG` | 曲が鳴っている間に出す VFX（ここに書いたものは、`RGVFX_USE` に無くても読み込む） |
-
-- 書くのは、RG の表の番号か、ファイル名です。例: `["rings.mjs", "particles.mjs", 12]`。ファイル名のほうが、RG 側で番号が付け替わっても同じ VFX を指します。
-- どちらも空（いまの設定）なら、RG の VFX は 1 つも読み込みません。
-- 試すとき: `?rgvfx=5` や `?rgvfx=rings.mjs,12` を付けて center を開くと、設定に無くても、その VFX を読み込んで曲の間に出します。`?rgvfx=all` は、RG の表の VFX を全部読み込みます（出すものは `RGVFX_SONG` のまま）。
-- 読み込んだ番号と出す番号は、コンソールの `rgvfx: loaded [...] show [...]` に出ます。
-
-このアプリでの扱い:
-
-- VFX は、背景のすぐ上、集中線・食べもの・得点・ランキングの下に出ます。画面全体のフィルタ（`stageFilter`。例: RG の `mono.mjs`）も、背景と VFX にだけ掛かります。
-- 曲が始まると `start`、曲が止まるとすぐに消します（RG と同じ）。
-- `static layer = "main"` の VFX（RG の `scene.mjs` など）は、背景を操作します。RG の `"fish"` と `"circle"` のレイヤーはありません（その VFX は何もしません）。
-- `tick(step, count)` には、曲の 16 分のカウンタが届きます。
-- **届かないもの**: 出力レベル（`ctx.level()` は `null`）と、ドラムの合図（`hit()` は呼ばれません）。RG ではどちらも拍時計の SharedArrayBuffer から読みますが、このアプリではそれを使える設定（cross-origin isolation）にしていません。
-- ノブは `vfxController` の `setKnob(index, value)` で動かせますが、つないでいるコントローラーはありません（初期値のまま出ます）。
-- RG の VFX は `../deps/pixi-v8-webworker.min.mjs` を読みます。`www/dependencies/rg/deps/pixi-v8-webworker.min.mjs` が、本体の Pixi を出し直しています（Pixi は 1 つのまま）。
-- 背景の VFX（`www/center/ui/bg-vfx.mjs`。拡大・タイル・ASCII など）は、このアプリのもので、RG の決まりには沿っていません。RG の VFX とは別に動き、重ねて出せます。
-
 ## RG から読むもの
 
 RG（TripArts Music）にあるファイルは、コピーを持ち歩かず、RG から読みます。`/dependencies/rg/` のファイルを、サーバー（`app.mjs`）が RG の公開先から取ってきて配ります。
@@ -92,7 +63,6 @@ RG（TripArts Music）にあるファイルは、コピーを持ち歩かず、R
 | 場所 | 中身 |
 |---|---|
 | `/dependencies/rg/audios/` | BGM を鳴らす player と、音源・worklet・wasm |
-| `/dependencies/rg/vfx/` | VFX のホスト・操作役・表・各 VFX と、そのデータ |
 | `/dependencies/rg/deps/pomidi.mjs` | MIDI の読み書き |
 
 取ってくる先は、`.env` の `RG_SRC` で決めます。
@@ -106,7 +76,8 @@ RG（TripArts Music）にあるファイルは、コピーを持ち歩かず、R
 
 - 取ったものは 5 分のあいだ覚えておきます。RG の更新は、5 分以内に、center を再読み込みしたときに反映されます（サーバーを再起動すれば、すぐに反映されます）。
 - RG から取れなかったファイルは、前に取ったものがあればそれを、無ければこのリポジトリのコピー（`www/dependencies/rg/`。無改変の RG のファイル）を配ります。
-- ブラウザーから RG を直接読まずにサーバーを通すのは、Pixi を 1 つにそろえるため（`/dependencies/rg/deps/pixi-v8-webworker.min.mjs` だけは、このアプリのファイルを配ります）と、worklet・wasm を同じオリジンから読むためです。
+- ブラウザーから RG を直接読まずにサーバーを通すのは、worklet・wasm を同じオリジンから読むためです。
+- RG から取るのは `audios/` の中と `deps/pomidi.mjs` だけです。
 - **展示の間は固定したいとき**は `RG_SRC=off` にします。RG 側の更新が、試す前に展示へ出るのを防げます。
 
 RG から読まないもの:

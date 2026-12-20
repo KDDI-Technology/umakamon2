@@ -182,11 +182,6 @@ let bgTex = null;
 let bgBmp = null;
 let bgSeq = -1;
 let bgVfx = null;      // 曲が鳴っている間の VFX(bg-vfx.mjs)
-// RG の VFX(/dependencies/rg/vfx/)。RG と同じホスト(vfxHost.mjs)を載せ、RG で作った VFX をそのまま動かす。
-// VFX は sceneRoot(背景と、その上の VFX のレイヤー)の中に描く。集中線・顔・得点・ランキングは、その上に重なる
-const RG_VFX_HOST = "/dependencies/rg/vfx/vfxHost.mjs";
-let sceneRoot = null;
-let vfxHost = null;
 
 // 押したときの絵(集中線 + 食べもの / はずれ)。押すたびに 1組を作り、後から出したものを上に重ねる(後勝ち)
 let hitContainer = null;
@@ -306,7 +301,6 @@ async function init(data){
 
   // 重ねる順(下から): 背景画像 / 押したときの絵(集中線 + 食べもの / はずれ。この中は後勝ち) / チキン / ゲスト / ゲームの表示 / ランキング
   initBg();
-  await initRgVfx();
   initHits();
   await initFaces();
   await initChicken();
@@ -333,7 +327,6 @@ async function init(data){
     let k = ms / STEP_MS;
     bgVfx.update();
     updateBg(k);
-    updateRgVfx();
     updateHits(ms, k);
     updateChicken(ms, k);
     updateRainbow(ms, k);
@@ -350,55 +343,10 @@ async function init(data){
 // 背景画像(もとは #pixi_wrapper の CSS background。録画に入るように canvas の中で描く)
 
 function initBg(){
-  sceneRoot = new Container();
-  app.stage.addChild(sceneRoot);
   bgContainer = new Container();
-  sceneRoot.addChild(bgContainer);
+  app.stage.addChild(bgContainer);
   bgVfx = new BgVfx(bgContainer);
   bgVfx.resize(W, H);
-}
-
-// RG の VFX のホスト。RG の worker(animation-v8-worker.mjs)と同じ呼び方をする。
-// ホストは渡した app の stage を「シーン」として扱う(中身を root へ移し、その上に VFX のレイヤーを足す)ので、
-// stage だけを sceneRoot に差し替えた app を渡す。こうすると VFX は背景のすぐ上に出て、ゲームの表示の下になる。
-// layers.main は背景(RG の scene.mjs のような static layer = "main" の VFX が操作する相手)
-// ホストは RG から取ってきたものを読むので(サーバーが配る)、読めなかったり作れなかったりしても、ゲームは動くようにする
-// (そのときは RG の VFX が出ないだけ)
-async function initRgVfx(){
-  try{
-    let VfxHost = (await import(RG_VFX_HOST)).default;
-    let sceneApp = Object.create(app, {stage: {value: sceneRoot}});
-    vfxHost = new VfxHost(sceneApp, {
-      width: W,
-      height: H,
-      baseURL: self.location.origin + "/center/",
-      post: (m) => self.postMessage(m),
-      layers: {main: {container: bgContainer, fade: "revert", shade: true}}
-    });
-  }catch(err){
-    console.error("animation-center-worker: RG の VFX のホストを用意できない: " + err);
-    vfxHost = null;
-  }
-}
-
-// 毎フレーム。曲の16分カウンタ(拍の表示と同じ時計)を渡す。曲が鳴っていなければ null。
-// 出力レベルとドラムの回数(RG では拍時計の SharedArrayBuffer から読む)は、ここでは渡せない(level() は null、hit() は呼ばれない)
-function updateRgVfx(){
-  if(vfxHost == null) return;
-  let step = null;
-  if(beatSync != null){
-    step = Math.floor(beatSync.step + (((performance.timeOrigin + performance.now()) - beatSync.at) / beatSync.stepMs));
-    if(step < 0) step = 0;
-  }
-  try{
-    vfxHost.update(step, null, null);
-    vfxHost.applyStageFilters(sceneRoot, []);
-  }catch(err){
-    // VFX の中で失敗しても、ゲームの描画は止めない。以後、RG の VFX は出さない
-    console.error("animation-center-worker: RG の VFX を止める: " + err);
-    try{ vfxHost.clear(); }catch(e){}
-    vfxHost = null;
-  }
 }
 
 // 画面を覆う大きさ(CSS の background-size: cover)の BG_ZOOM 倍にして、はみ出したぶんの中を、ゆっくり上下左右に動かす
@@ -469,7 +417,7 @@ async function setBg(url, seq){
 // 押したときの絵(集中線 + 食べもの / はずれ)
 //
 // 押すたびに、そのコントローラーの場所(zone)に、集中線と絵を 1組出す。
-// 前の組は消さずに残し、後から出した組を上に重ねる(RG の VFX と同じく後勝ち)。
+// 前の組は消さずに残し、後から出した組を上に重ねる(後勝ち)。
 // 集中線は LINES_MS、絵は HIT_MS の間出して、自分で消える。
 
 function initHits(){
@@ -1222,7 +1170,6 @@ function resize(w, h){
     app.renderer.resize(W, H);
     layoutBg();
     bgVfx.resize(W, H);
-    if(vfxHost != null) vfxHost.resize(W, H);
     makeLineCtx();
     makeRainbow();
     layoutChicken();
@@ -1326,14 +1273,6 @@ function handle(data){
   case "vfxStop":
     bgVfx.stop(bgSprite);
     stopBeat();
-    break;
-  case "vfx":
-    if(vfxHost != null){
-      try{ vfxHost.handle(data); }catch(err){ console.error("animation-center-worker: RG の VFX への指示に失敗: " + err); }
-    }else if(data.cmd == "load"){
-      // ホストが無い。読み込みを待っている側を待たせない
-      self.postMessage({type: "vfx", event: "loaded", loaded: [], errors: [{error: "no host"}], knobs: {}});
-    }
     break;
   case "addFace": addFace(data.index, data.set, data.just, data.level, data.zone); break;
   case "addKuso": addKuso(data.index, data.set, data.zone); break;
