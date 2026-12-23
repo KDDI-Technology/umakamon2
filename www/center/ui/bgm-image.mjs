@@ -8,6 +8,8 @@
 //   2. 中央付近の、毎回ちがう位置から 64x64 を切り取る
 //   3. 乱数で色を変える(ソラリゼーション / 反転 / 色の入れ替え / ポスタリゼーション)。人だと分からなくするため
 // カメラはページを開いたときにつないでおく(押した瞬間にすぐ写せるように)。
+// 外付けのカメラ(USB など)がつながっていれば、そちらを使う。無ければ内蔵のカメラ(_pickCamera を参照)。
+// ?camera=<名前の一部> を付けると、名前にその文字を含むカメラを使う(確認用・展示で選び直すとき)。
 // カメラが無い・許可されないときは、乱数の模様で代わりの画像を作る(曲は必ず作れる)。
 // 画像はメモリーの中だけで扱い、保存しない。
 
@@ -19,6 +21,11 @@ const CENTER_RANGE = 0.6;  // 切り取る位置を動かす幅(動かせる範�
 const POSTER_LEVELS = [3, 4, 5, 6];   // ポスタリゼーションの段数の候補
 const POSTER_NOISE = 10;   // 段にそろえたあとに足す揺らぎ(±)。画素の値が数通りだけになると、曲の変化が減るため
 const PERMS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+const VIDEO_SIZE = { width: { ideal: 640 }, height: { ideal: 480 } };
+// 内蔵・外付けでないカメラの名前(小文字で比べる)。iPhone(連係カメラ)・デスクビュー・仮想カメラも、外付けとは見なさない
+const NOT_EXTERNAL = ["facetime", "built-in", "macbook", "imac", "内蔵", "iphone", "ipad", "desk view", "デスクビュー", "virtual", "obs", "snap camera", "zoom"];
+// Chrome は USB のカメラの名前の後ろに (ベンダーID:プロダクトID) を付ける。例: "Webcam (1d6c:0103)"
+const USB_ID = /\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i;
 
 class bgmImage{
   constructor(){
@@ -31,7 +38,22 @@ class bgmImage{
   async init(){
     if((navigator.mediaDevices == undefined)||(typeof navigator.mediaDevices.getUserMedia != "function")) return false;
     try{
-      this.stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+      // まず既定のカメラで許可をもらう(許可の前はカメラの名前が読めないため)。そのあと、外付けがあれば付け替える
+      this.stream = await navigator.mediaDevices.getUserMedia({ video: VIDEO_SIZE, audio: false });
+      let want = await this._pickCamera();
+      let now = this.stream.getVideoTracks()[0];
+      let nowId = ((now != undefined)&&(typeof now.getSettings == "function"))? now.getSettings().deviceId : null;
+      if((want != null)&&(want.deviceId != nowId)){
+        try{
+          let next = await navigator.mediaDevices.getUserMedia({ video: Object.assign({ deviceId: { exact: want.deviceId } }, VIDEO_SIZE), audio: false });
+          this.stream.getTracks().forEach((t) => t.stop());
+          this.stream = next;
+        }catch(e){
+          console.error("bgmImage.init() could not switch to \"" + want.label + "\": " + e);   // 既定のカメラのまま使う
+        }
+      }
+      let track = this.stream.getVideoTracks()[0];
+      console.log("bgmImage: camera \"" + ((track != undefined)? track.label : "?") + "\"");
       this.video = document.createElement("video");
       this.video.muted = true;
       this.video.playsInline = true;
@@ -44,6 +66,27 @@ class bgmImage{
       return false;
     }
     return true;
+  }
+  // 使うカメラを選ぶ。?camera= の指定 > 名前に USB の ID が付いた外付け > 内蔵らしくない名前のもの。
+  // どれも無ければ null(既定のカメラのまま)
+  async _pickCamera(){
+    let list;
+    try{
+      list = (await navigator.mediaDevices.enumerateDevices()).filter((d) => (d.kind == "videoinput")&&(d.deviceId != ""));
+    }catch(e){
+      return null;
+    }
+    if(DEB) console.log("bgmImage cameras: " + list.map((d) => d.label).join(" / "));
+    let q = new URLSearchParams(location.search).get("camera");
+    if((q != null)&&(q != "")){
+      let hit = list.find((d) => d.label.toLowerCase().indexOf(q.toLowerCase()) >= 0);
+      if(hit != undefined) return hit;
+      console.error("bgmImage: ?camera=" + q + " に合うカメラが無い。[" + list.map((d) => d.label).join(" / ") + "]");
+    }
+    let external = list.filter((d) => !NOT_EXTERNAL.some((w) => d.label.toLowerCase().indexOf(w) >= 0));
+    let usb = external.find((d) => USB_ID.test(d.label));
+    if(usb != undefined) return usb;
+    return (external.length > 0)? external[0] : null;
   }
   hasCamera(){
     return (this.video != null)&&(this.video.videoWidth > 0);
