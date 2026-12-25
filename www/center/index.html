@@ -1270,17 +1270,27 @@ $loadingAnim.classList.add("hide");
 // Key Event
 document.body.onkeydown = function(ev){
   console.log("keydown: "+ev.keyCode);
+  if((ev.keyCode == 76) && !ev.metaKey && !ev.ctrlKey && !ev.altKey){ // l 操作用の別ウィンドウ(console.html)
+    consoleLink.open();
+    return;
+  }
+  if(handleKey(ev.keyCode, ev.shiftKey)) ev.preventDefault();
+}
+
+// キーの処理。この画面のキーと、操作用の別ウィンドウ(console.html)のキーの両方から呼ぶ。
+// キーを足すときは、ここと console.html の KEYS(ボタンの一覧)に書く。
+// true を返したら、ブラウザーの既定の動作を止める
+function handleKey(keyCode, shiftKey){
   // リセットのダイアログが出ている間は、ほかのキーを効かせない(Esc で閉じる。Enter と Space は、選んでいるボタンを押す)
   if(rankResetOpen()){
-    if(ev.keyCode == 27) closeRankReset();
-    return;
+    if(keyCode == 27) closeRankReset();
+    return false;
   }
-  if(ev.shiftKey && (ev.keyCode == 80)){ // Shift+p
+  if(shiftKey && (keyCode == 80)){ // Shift+p
     openRankReset();
-    ev.preventDefault();
-    return;
+    return true;
   }
-  switch(ev.keyCode){
+  switch(keyCode){
   case 32: $start.click();  break;  // space
   // テスト発火: そのコントローラーを 1回押した(叩いた)ことにする。得点の決め方も本物と同じ
   case 48: testButton(controllerMap.key0,"key0");  break;  // 0 ファミコン
@@ -1293,10 +1303,11 @@ document.body.onkeydown = function(ev){
   case 67: toggleCanMode(); break; // c
   case 69: resetGame(); break; // e
   case 82: uirank.click(); break; // r
-  case 83: stepCanDelay(ev.shiftKey ? -1 : 1); break; // s / Shift+s
+  case 83: stepCanDelay(shiftKey ? -1 : 1); break; // s / Shift+s
   case 81: setQuant(!quantOn); break; // q
   default:break;
   }
+  return false;
 }
 
 // ランキングのリセット。Shift+p でダイアログを出し、「はい」でサーバーのランキングを消す
@@ -1327,6 +1338,16 @@ $rankResetYes.onclick = async ()=>{
   rankResetBusy = true;
   $rankResetBtns.classList.add("hide");
   $rankResetMsg.innerHTML = "リセットしています…";
+  const ok = await resetRanking();
+  $rankResetMsg.innerHTML = ok ? "リセットしました。" : "リセットに しっぱいしました。";
+  setTimeout(()=>{
+    rankResetBusy = false;
+    closeRankReset();
+  }, RANK_RESET_CLOSE_MS);
+};
+
+// サーバーのランキングを消して、表を取り直す。できたら true(上のダイアログと、操作用の別ウィンドウの両方から呼ぶ)
+async function resetRanking(){
   let ok = false;
   try{
     let res = await fetch("/center/api/ranking/reset", {method: "POST", headers: {"x-umakamon2": "reset"}});
@@ -1336,12 +1357,8 @@ $rankResetYes.onclick = async ()=>{
   }
   console.log("ranking reset: "+(ok ? "ok" : "NG"));
   if(ok) await uirank.reload();
-  $rankResetMsg.innerHTML = ok ? "リセットしました。" : "リセットに しっぱいしました。";
-  setTimeout(()=>{
-    rankResetBusy = false;
-    closeRankReset();
-  }, RANK_RESET_CLOSE_MS);
-};
+  return ok;
+}
 
 // 缶を叩く合図(MIDI)を遅らせる量(ms)。MIDI は WebAudio の音より早く届くので、缶の音と
 // スピーカーの音がそろうように合わせる(RG の STim と同じ)。s で +10、Shift+s で -10。値は端末に覚えておく
@@ -1523,6 +1540,68 @@ function onGameStatusChange(e){
     break;
   }
 }
+
+///////////////////////////////////////////////////////////////////////
+// 操作用の別ウィンドウ(console.html)。l キーで開く。主画面がプロジェクターなどに出ていて手元で見えなくても、
+// 状態を見ながらキーで操作できるようにする。やりとりは ui/console-link.mjs を参照
+import ConsoleLink from "./ui/console-link.mjs";
+
+// [値, つながっているか(色)]。画面左下の表示と同じもの
+function consoleItem($el){
+  return [$el.textContent, $el.classList.contains("connected")];
+}
+function consoleState(){
+  const track = (bgm.image.stream != null)? bgm.image.stream.getVideoTracks()[0] : undefined;
+  const info = bgm.info;
+  return {
+    started: $outer.classList.contains("hide"),       // 最初の画面の［スタート］を押したあと
+    status: game.getStatus(),                         // 0: 待機 1: カウントダウン 2: プレイ 3: 結果 4: ランキング
+    closing: game.closeWaiting,                       // 出し終わったら待機へ戻る(e を押したあと)
+    time: game.playCounter,
+    score: game.score,
+    dialog: rankResetOpen(),                          // 主画面にリセットの確認が出ている
+    hidden: (document.visibilityState == "hidden"),   // 主画面が完全にかくれている(絵と録画が止まる)
+    audio: ac.state,
+    ranking: (uirank.status == "show"),
+    canMode: smp2.canMode,
+    canDelay: CanOut.getSyncTime(),
+    quant: quantOn,
+    camera: ((track != undefined) && (track.readyState == "live"))? track.label : null,
+    bgm: (info == null)? null : {error: info.error, ready: info.ready, genre: info.genre, bpm: info.bpm},
+    movie: !movieOk ? "ng" : (movie.recorder.isRecording() ? "rec" : (movie.$qr.classList.contains("hide") ? "" : "qr")),
+    server: consoleItem($connectionValue),
+    guests: $usersValue.textContent,
+    devices: [
+      ["寿司接", ...consoleItem($piezoConnValue)],
+      ["カス接", ...consoleItem($spongeConnValue)],
+      ["太鼓接", ...consoleItem($taikoConnValue)],
+      ["チキ接", ...consoleItem($chickenConnValue)],
+      ["1ボ接", ...consoleItem($onebtnConnValue)],
+      ["コン接", ...consoleItem($gameConnValue)],
+      ["缶接続", ...consoleItem($canConnValue)]
+    ],
+    version: VERSION
+  };
+}
+
+const consoleLink = new ConsoleLink({
+  getState: consoleState,
+  onKey: (keyCode, shiftKey)=>{
+    console.log("console key: "+keyCode+(shiftKey ? " +shift" : ""));
+    // 最初の画面の間は、［スタート］(Space)だけを受ける(手元で気づかないまま、画面の裏でゲームが始まらないように)
+    if(!$outer.classList.contains("hide") && (keyCode != 32)) return;
+    handleKey(keyCode, shiftKey);
+  },
+  onRankReset: async ()=>{
+    if(rankResetBusy) return false;
+    rankResetBusy = true;
+    const ok = await resetRanking();
+    rankResetBusy = false;
+    return ok;
+  },
+  mirror: (fps)=>anim.captureStream(fps)
+});
+consoleLink.init();
 
 </script>  
 </body>

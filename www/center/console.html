@@ -1,0 +1,613 @@
+<!doctype html>
+<!--
+console.html
+umakamon2 (ながさき うまかもん2) center app : console window
+(c)2026 by KDDI Technology
+Programmed by Claude Code
+
+center(主画面)の状態の表示と操作を集めた、手元用の別ウィンドウ。
+主画面がプロジェクターなどに出ていて手元で見えなくても、これだけを見てキー(かボタンのクリック)で操作できるようにする。
+見た目と方式は RG の console(ommf2024 の 2026/rg/console.html)に合わせた。RG と違い、主画面と同じキーを受け付ける。
+
+開き方: center で L キーを押す(ポップアップで開き、大きさは中身に合わせて固定する)。
+  macOS の全画面の間に開くと、別のタブや全画面になることがあるので、主画面を全画面にする前に開いておく。
+  この URL(/center/console.html)を直接開いても、同じブラウザーなら操作できる(映像だけは出ない)。
+
+キー: 押したキーをそのまま主画面へ送り、主画面の handleKey(index.html)が、主画面で押したときと同じ処理をする。
+  このウィンドウだけのキーは V(映像の ON/OFF)と、Shift+P の確認(来場者に見えないように、主画面ではなくここに出す)。
+やりとりの中身は ui/console-link.mjs を参照。
+-->
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/png" href="/img/umakamon-192x192.png">
+<title>うまかもん2 コンソール</title>
+<style>
+@font-face {
+  font-family: 'KTEGAKI';
+  src: url('/libs/font.spicy-sweet.com/KTEGAKI.ttf') format('truetype');
+}
+*{
+  margin:0px;
+  padding:0px;
+  box-sizing: border-box;
+  font-family: 'KTEGAKI';
+}
+html,body {
+  height: 100%;
+  background-color: black;
+  color: white;
+  overflow-x: hidden;
+  overflow-y: auto;   /* 画面が低くて入りきらないとき */
+  user-select: none;
+  -webkit-user-select: none;
+}
+.hide{
+  display: none!important;
+}
+#wrap{
+  width: 540px;   /* ウィンドウを、この中身の大きさに合わせる(fitWindow) */
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.row{
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+#logo{
+  flex: none;
+  width: 80px;
+  height: 36px;
+  background: url(/img/umakamon-logo.png) no-repeat center / contain;
+}
+/* キーが届くか(このウィンドウが選ばれているか) */
+#focus{
+  flex: 1;
+  height: 36px;
+  line-height: 36px;
+  text-align: center;
+  font-size: 18px;
+  background-color: deeppink;
+  color: white;
+}
+#focus.on{
+  background-color: rgb(64,200,64);
+  color: black;
+}
+/* 案内・注意の文 */
+#message{
+  min-height: 28px;
+  line-height: 28px;
+  font-size: 18px;
+}
+#message.warn{
+  background-color: deeppink;
+  text-align: center;
+}
+/* いまの状態 */
+#phase{
+  flex: 1;
+  height: 60px;
+  line-height: 60px;
+  font-size: 32px;
+  text-align: center;
+  background-color: #3300FF;
+}
+#phase.play{
+  background-color: deeppink;
+}
+#score,#time{
+  height: 60px;
+  line-height: 60px;
+  font-size: 32px;
+  text-align: center;
+  background-color: white;
+  color: black;
+  white-space: nowrap;
+}
+#score{ width: 210px; }
+#time{ width: 90px; }
+/* ラベル+値 */
+#items{
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.item{
+  display: flex;
+  height: 24px;
+  line-height: 24px;
+  min-width: 0;
+}
+.item.wide{
+  grid-column: span 2;
+}
+.label{
+  flex: none;
+  width: 60px;
+  text-align: center;
+  background-color: yellow;
+  color: black;
+}
+.value{
+  flex: 1;
+  min-width: 0;
+  padding: 0 4px;
+  text-align: center;
+  background-color: navy;
+  color: white;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.value.on{
+  background-color: pink;
+  color: black;
+}
+.value.bad{
+  background-color: deeppink;
+}
+/* キーのボタン */
+#keys{
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.key{
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 6px;
+  background-color: white;
+  color: black;
+  font-size: 15px;
+  line-height: 1.1;
+  cursor: pointer;
+}
+.key b{
+  flex: none;
+  min-width: 24px;
+  padding: 4px;
+  text-align: center;
+  font-weight: normal;
+  background-color: #333;
+  color: white;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.key.disabled{
+  background-color: #555;
+  color: #aaa;
+  cursor: default;
+}
+.key.on{
+  background-color: yellow;
+}
+.key.pressed{
+  background-color: rgb(64,200,64);
+  color: black;
+}
+#mirror{
+  display: block;
+  width: 100%;
+  height: 230px;
+  object-fit: contain;
+  background-color: #222;
+}
+/* ランキングのリセットの確認 */
+#reset{
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(0,0,0,0.75);
+}
+#resetBox{
+  padding: 24px 32px;
+  text-align: center;
+  font-size: 24px;
+  line-height: 1.5;
+  color: #333;
+  background-color: white;
+  border: 6px solid #d4380d;
+}
+#resetBtns{
+  margin-top: 16px;
+}
+#resetBtns div{
+  display: inline-block;
+  width: 130px;
+  height: 48px;
+  line-height: 48px;
+  margin: 0 8px;
+  cursor: pointer;
+}
+#resetYes{
+  background-color: #d4380d;
+  color: white;
+}
+#resetNo{
+  background-color: #ddd;
+  color: black;
+}
+#resetBtns .sel{
+  outline: 5px solid #0066ff;
+  outline-offset: 3px;
+}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div class="row"><div id="logo"></div><div id="focus"></div></div>
+  <div id="message"></div>
+  <div class="row"><div id="phase">-</div><div id="time">-</div><div id="score">-</div></div>
+  <div id="keys"></div>
+  <div id="items"></div>
+  <video id="mirror" class="hide" muted playsinline></video>
+</div>
+<div id="reset" class="hide">
+  <div id="resetBox">
+    <div id="resetMsg"></div>
+    <div id="resetBtns"><div id="resetYes">はい</div><div id="resetNo">いいえ</div></div>
+  </div>
+</div>
+<script type="module">
+const CHANNEL = "umakamon2-console";   // ui/console-link.mjs と同じ
+const LOST_MS = 3000;          // この間、主画面から何も来なければ「見つかりません」にする
+const PRESSED_MS = 150;
+const RESET_WAIT_MS = 10000;   // リセットの結果を待つ長さ
+const RESET_CLOSE_MS = 1500;
+const MIRROR_KEY = "umakamon2.consoleMirror";
+const MIRROR_FPS = 10;         // 様子が分かればよいので少なめ(主画面の負荷を小さくする)
+const PHASES = ["待機", "カウントダウン", "プレイ中", "結果", "ランキング"];
+
+const $ = (sel) => document.querySelector(sel);
+
+let st = null;       // 主画面から届いた最後の状態。見つからないときは null
+let appId = null;    // 相手にしている主画面
+let lastAt = 0;
+
+///////////////////////////////////////////////////////////////////////
+// キー
+// code: keyCode / shift: Shift と一緒に押すキー / repeat: 押し続けたときに繰り返す
+// enabled: いま効くか(効かないときは暗くし、送らない) / on: 入になっている
+// local: 主画面へ送らず、このウィンドウで処理する
+const play = (s) => s.started;
+const KEYS = [
+  {code: 32, key: "Space", text: "スタート", enabled: (s) => !s.started},
+  {code: 49, key: "1", text: "ゲーム開始", enabled: (s) => s.started && (s.status == 0)},
+  {code: 69, key: "E", text: (s) => (s.status >= 3)? "待機へ戻る" : "背景を替える", enabled: (s) => s.started && ((s.status == 0) || (s.status >= 3)), on: (s) => s.closing},
+  {code: 82, key: "R", text: "ランキング", enabled: play, on: (s) => s.ranking},
+  {code: 67, key: "C", text: "缶の出力", enabled: play, on: (s) => s.canMode},
+  {code: 81, key: "Q", text: "クオンタイズ", enabled: play, on: (s) => s.quant},
+  {code: 83, key: "S", text: "缶遅延+10", enabled: play, repeat: true},
+  {code: 83, shift: true, key: "Shift+S", text: "缶遅延-10", enabled: play, repeat: true},
+  {code: 48, key: "0", text: "テスト ファミコン", enabled: play, repeat: true},
+  {code: 54, key: "6", text: "テスト 太鼓", enabled: play, repeat: true},
+  {code: 55, key: "7", text: "テスト チキン", enabled: play, repeat: true},
+  {code: 56, key: "8", text: "テスト カステラ", enabled: play, repeat: true},
+  {code: 57, key: "9", text: "テスト 寿司", enabled: play, repeat: true},
+  {code: 80, shift: true, key: "Shift+P", text: "ランク消去", enabled: play, local: () => openReset()},
+  {code: 86, key: "V", text: "映像", enabled: () => true, on: () => mirrorOn, local: () => toggleMirror()}
+];
+for(const k of KEYS){
+  k.$el = document.createElement("div");
+  k.$el.className = "key disabled";
+  k.$el.innerHTML = "<b></b><span></span>";
+  k.$el.firstChild.textContent = k.key;
+  k.$text = k.$el.lastChild;
+  k.$el.onclick = () => press(k);
+  $("#keys").appendChild(k.$el);
+}
+function keyEnabled(k){
+  if(k.code == 86) return true;   // 映像の ON/OFF は、主画面が無くても変えられる
+  return (st != null) && !st.dialog && k.enabled(st);
+}
+function press(k){
+  if(!keyEnabled(k)) return;
+  k.$el.classList.add("pressed");
+  clearTimeout(k.timer);
+  k.timer = setTimeout(() => { k.$el.classList.remove("pressed"); }, PRESSED_MS);
+  if(k.local != undefined){
+    k.local();
+  }else{
+    sendKey(k.code, k.shift === true);
+  }
+}
+function sendKey(keyCode, shiftKey){
+  bc.postMessage({type: "key", id: appId, keyCode: keyCode, shiftKey: shiftKey});
+}
+window.addEventListener("keydown", (ev) => {
+  if(ev.metaKey || ev.ctrlKey || ev.altKey) return;   // ブラウザーのショートカット(Cmd+R など)はそのまま
+  if(resetOpen()){
+    onResetKey(ev);
+    return;
+  }
+  // 主画面で Shift+p を押して、確認が主画面に出ているとき: Esc で閉じられるようにする
+  if((st != null) && st.dialog){
+    if(ev.keyCode == 27) sendKey(27, false);
+    return;
+  }
+  // Shift 付きの割り当てを先に探し、無ければ Shift を無視する(主画面と同じ)
+  const k = KEYS.find((d) => (d.code == ev.keyCode) && (d.shift === true) && ev.shiftKey)
+    || KEYS.find((d) => (d.code == ev.keyCode) && (d.shift !== true));
+  if(k == undefined) return;
+  ev.preventDefault();
+  if(ev.repeat && (k.repeat !== true)) return;
+  press(k);
+});
+
+///////////////////////////////////////////////////////////////////////
+// このウィンドウにキーが届くか。主画面が見えないと、キーが効かない理由に気づけないので大きく出す
+function renderFocus(){
+  const on = document.hasFocus();
+  $("#focus").classList.toggle("on", on);
+  $("#focus").textContent = on ? "キー操作できます" : "ここをクリックするとキー操作できます";
+}
+window.addEventListener("focus", renderFocus);
+window.addEventListener("blur", renderFocus);
+renderFocus();
+
+///////////////////////////////////////////////////////////////////////
+// 状態の表示
+const itemEls = new Map();
+function setItem(name, value, cls, wide){
+  let $el = itemEls.get(name);
+  if($el == undefined){
+    const $item = document.createElement("div");
+    $item.className = "item" + (wide ? " wide" : "");
+    $item.innerHTML = "<div class=\"label\"></div><div class=\"value\"></div>";
+    $item.firstChild.textContent = name;
+    $("#items").appendChild($item);
+    $el = $item.lastChild;
+    itemEls.set(name, $el);
+  }
+  $el.textContent = value;
+  $el.title = value;
+  $el.className = "value " + (cls || "");
+}
+function setMessage(text, warn){
+  $("#message").textContent = text;
+  $("#message").classList.toggle("warn", warn === true);
+}
+function bgmText(b){
+  if(b == null) return ["-", ""];
+  if(b.error != null) return ["NG " + b.error, "bad"];
+  if(!b.ready) return ["用意しています", ""];
+  return [b.genre + " / BPM " + b.bpm, "on"];
+}
+function render(){
+  for(const k of KEYS){
+    k.$el.classList.toggle("disabled", !keyEnabled(k));
+    k.$el.classList.toggle("on", (k.on != undefined) && ((st != null) || (k.code == 86)) && (k.on(st) === true));
+    k.$text.textContent = (typeof k.text == "function")? ((st != null)? k.text(st) : "待機へ戻る") : k.text;
+  }
+  if(st == null){
+    setMessage("主画面が見つかりません（読み込み中か、閉じています）", true);
+    $("#phase").textContent = "-";
+    $("#phase").classList.remove("play");
+    $("#time").textContent = "-";
+    $("#score").textContent = "-";
+    return;
+  }
+  if(st.dialog){
+    setMessage("主画面にリセットの確認が出ています（Esc で閉じる）", true);
+  }else if(st.hidden){
+    setMessage("主画面がかくれています（絵と録画が止まります）", true);
+  }else if(!st.started){
+    setMessage("Space で最初の画面を閉じてください", false);
+  }else if(st.audio != "running"){
+    setMessage("音が止まっています。主画面を 1回クリックしてください", true);
+  }else if(!st.server[1]){
+    setMessage("サーバーにつながっていません", true);
+  }else if(st.closing){
+    setMessage("表示が終わったら、待機へ戻ります", false);
+  }else if(st.status == 0){
+    setMessage("1 でゲーム開始", false);
+  }else if(st.status == 4){
+    setMessage("E で待機へ戻る", false);
+  }else{
+    setMessage("", false);
+  }
+  $("#phase").textContent = st.started ? PHASES[st.status] : "最初の画面";
+  $("#phase").classList.toggle("play", (st.status == 1) || (st.status == 2));
+  $("#time").textContent = (st.status == 2)? st.time : "-";
+  $("#score").textContent = (st.status >= 2)? (st.score.toLocaleString() + "点") : "-";
+
+  for(const [name, value, on] of st.devices) setItem(name, value, on ? "on" : "");
+  setItem("サーバ", st.server[0], st.server[1] ? "on" : "bad");
+  setItem("ゲスト", st.guests, "");
+  setItem("缶出力", st.canMode ? "出力" : "停止", st.canMode ? "on" : "");
+  setItem("缶遅延", st.canDelay + "ms", "");
+  setItem("クオン", st.quant ? "ON" : "OFF", st.quant ? "on" : "");
+  setItem("録画", {rec: "録画中", qr: "QR表示中", ng: "不可", "": "-"}[st.movie], (st.movie == "ng")? "bad" : ((st.movie == "")? "" : "on"));
+  setItem("音", (st.audio == "running")? "⭕️" : "停止", (st.audio == "running")? "on" : (st.started ? "bad" : ""));
+  setItem("Ver.", st.version, "");
+  setItem("カメラ", (st.camera != null)? st.camera : "❌", (st.camera != null)? "on" : "bad", true);
+  const [bt, bc_] = bgmText(st.bgm);
+  setItem("BGM", bt, bc_, true);
+  fitWindow();
+}
+
+///////////////////////////////////////////////////////////////////////
+// 主画面とのやりとり
+// L キーで開いたときは、開いた主画面だけを相手にする。URL を直接開いたときは、最初に見つけたものを相手にする
+function openerLink(){
+  try{
+    if((window.opener == null) || window.opener.closed) return null;
+    return window.opener.centerConsole || null;
+  }catch(e){
+    return null;
+  }
+}
+const bc = new BroadcastChannel(CHANNEL);
+bc.onmessage = (e) => {
+  const d = e.data;
+  if(d == null) return;
+  if(d.type == "state"){
+    const link = openerLink();
+    if((link != null) && (link.id !== d.id)) return;
+    if((st != null) && (appId !== d.id)) return;   // ほかの主画面
+    appId = d.id;
+    st = d;
+    lastAt = performance.now();
+    render();
+    updateMirror();
+  }else if((d.type == "bye") && (d.id === appId)){
+    lost();
+  }else if((d.type == "rankReset") && (d.id === appId)){
+    onResetDone(d.ok);
+  }
+};
+function lost(){
+  st = null;
+  appId = null;
+  if(resetOpen()) onResetDone(false);
+  stopMirror();
+  render();
+}
+setInterval(() => {
+  renderFocus();
+  if((st != null) && (performance.now() - lastAt < LOST_MS)) return;
+  if(st != null) lost();
+  bc.postMessage({type: "hello"});
+}, 1000);
+
+///////////////////////////////////////////////////////////////////////
+// ランキングのリセット。Shift+p で確認を出し、「はい」で主画面に頼む
+let resetSel = false;     // true: 「はい」を選んでいる
+let resetBusy = false;
+let resetTimer = null;
+function resetOpen(){
+  return !$("#reset").classList.contains("hide");
+}
+function selectReset(yes){
+  resetSel = yes;
+  $("#resetYes").classList.toggle("sel", yes);
+  $("#resetNo").classList.toggle("sel", !yes);
+}
+function openReset(){
+  clearTimeout(resetTimer);
+  resetBusy = false;
+  $("#resetMsg").innerHTML = "ランキングを リセットしますか？<br>（もとには もどせません）";
+  $("#resetBtns").classList.remove("hide");
+  $("#reset").classList.remove("hide");
+  selectReset(false);   // まちがえて Enter を押しても消えないように、「いいえ」を選んでおく
+}
+function closeReset(){
+  if(!resetBusy) $("#reset").classList.add("hide");
+}
+function doReset(){
+  if(resetBusy) return;
+  resetBusy = true;
+  $("#resetBtns").classList.add("hide");
+  $("#resetMsg").textContent = "リセットしています…";
+  resetTimer = setTimeout(() => { onResetDone(false); }, RESET_WAIT_MS);
+  bc.postMessage({type: "rankReset", id: appId});
+}
+function onResetDone(ok){
+  if(!resetBusy){
+    closeReset();   // 確認を出している間に、主画面がいなくなった
+    return;
+  }
+  clearTimeout(resetTimer);
+  $("#resetMsg").textContent = ok ? "リセットしました。" : "リセットに しっぱいしました。";
+  resetTimer = setTimeout(() => {
+    resetBusy = false;
+    closeReset();
+  }, RESET_CLOSE_MS);
+}
+function onResetKey(ev){
+  ev.preventDefault();
+  if(ev.repeat || resetBusy) return;
+  switch(ev.keyCode){
+  case 27: closeReset(); break;                      // Esc
+  case 9: case 37: case 39: selectReset(!resetSel); break;   // Tab / ← / →
+  case 13: case 32:                                  // Enter / Space
+    if(resetSel){
+      doReset();
+    }else{
+      closeReset();
+    }
+    break;
+  default: break;
+  }
+}
+$("#resetYes").onclick = doReset;
+$("#resetNo").onclick = closeReset;
+
+///////////////////////////////////////////////////////////////////////
+// 主画面の映像。主画面の canvas を captureStream したものを <video> に映す(RG の VIEW と同じ)。
+// L キーで開いたとき(window.opener が主画面)だけ使える。canvas の中だけなので、最初の画面と QR コードは映らない
+let mirrorOn = true;
+try{
+  mirrorOn = (localStorage.getItem(MIRROR_KEY) != "0");
+}catch(e){}
+let mirrorStream = null;
+function stopMirror(){
+  if(mirrorStream != null){
+    for(const t of mirrorStream.getTracks()) t.stop();   // 主画面側の取り込みも止まる
+  }
+  mirrorStream = null;
+  $("#mirror").srcObject = null;
+}
+function updateMirror(){
+  const link = openerLink();
+  const want = mirrorOn && (link != null);
+  if($("#mirror").classList.contains("hide") == want){
+    $("#mirror").classList.toggle("hide", !want);
+    fitWindow();
+  }
+  if(!want){
+    if(mirrorStream != null) stopMirror();
+    return;
+  }
+  if((mirrorStream != null) && mirrorStream.getVideoTracks().some((t) => t.readyState == "live")) return;
+  stopMirror();
+  try{
+    mirrorStream = link.mirror(MIRROR_FPS);
+  }catch(e){
+    mirrorStream = null;
+  }
+  if(mirrorStream == null) return;
+  $("#mirror").srcObject = mirrorStream;
+  $("#mirror").play().catch(() => {});
+}
+function toggleMirror(){
+  mirrorOn = !mirrorOn;
+  try{
+    localStorage.setItem(MIRROR_KEY, mirrorOn ? "1" : "0");
+  }catch(e){}
+  updateMirror();
+  render();
+}
+window.addEventListener("pagehide", stopMirror);
+
+///////////////////////////////////////////////////////////////////////
+// ウィンドウの大きさを中身に合わせる(L キーで開いたウィンドウのときだけ効く。ブラウザーの決まり)
+let fitTimer = null;
+function fitWindow(){
+  const r = $("#wrap").getBoundingClientRect();
+  const w = Math.ceil(r.width) + (window.outerWidth - window.innerWidth);
+  const h = Math.ceil(r.height) + (window.outerHeight - window.innerHeight);
+  if((Math.abs(window.outerWidth - w) > 2) || (Math.abs(window.outerHeight - h) > 2)) window.resizeTo(w, h);
+}
+window.addEventListener("resize", () => {
+  clearTimeout(fitTimer);
+  fitTimer = setTimeout(fitWindow, 300);
+});
+document.fonts.ready.then(fitWindow);
+
+render();
+updateMirror();
+bc.postMessage({type: "hello"});
+</script>
+</body>
+</html>

@@ -10,6 +10,7 @@
 - `www/center/ui/animation-center-worker.mjs` : Worker 側の描画
 - `www/center/ui/game.mjs` : ゲームの進行（状態・得点・時間・声）。メインスレッド
 - `www/center/ui/chicken.mjs` : チキンコントローラー（Web MIDI）。メインスレッド。接続の表示は画面左下の「チキ接」（MIDI の入力ポートの名前が `XIAO RP2040` のものを数える）
+- `www/center/console.html` / `www/center/ui/console-link.mjs` : 操作用の別ウィンドウ（`L` キー）と、主画面側のやりとり。方式は RG の console と同じで、`BroadcastChannel`（`umakamon2-console`）で状態を送り、映像は `window.opener` から canvas の `captureStream`（10 コマ/秒）を受け取る。同じブラウザーの中でだけ届く。RG と違い、コンソールで押したキーを主画面へ送り、主画面の `handleKey`（`index.html`）が、主画面で押したときと同じ処理をする。キーを足すときは、`handleKey` と `console.html` の `KEYS` に書く。表示を足すときは、`index.html` の `consoleState` と `console.html` の `render` に書く。主画面ごとに乱数の ID を付け、center を 2つ開いていても、操作は片方にだけ届く。最初の画面の間は、コンソールからは Space だけを受ける
 - `www/center/ui/ui-ranking-center.mjs` : ランキングのデータ取得。表は canvas の中に描きます（録画に入るように）
 - `www/app/ui/animation-guest.mjs` / `animation-guest-worker.mjs` : guest のプロキシと Worker 側の描画
 - `www/center/ui/controller-map.mjs` : 入力（コントローラー）ごとに、出す絵のセット（長崎の食べもの / 寿司）と、絵を出す場所（`controllerZone`）を決める表。カステラとピエゾで出す絵は、長崎の食べものならカステラ（0番）に決めてあり、寿司なら 9枚（虹の寿司と 00〜07）から乱数で選ぶ（`index.html` の `faceIndex`）。ほかの入力は、点数から 1〜8番を選ぶ（`fire`）
